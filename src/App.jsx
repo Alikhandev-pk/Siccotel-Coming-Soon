@@ -57,7 +57,7 @@ export default function App() {
     headline.current.hide()
     gsap.set('[data-late]', { y: 12, autoAlpha: 0 })
   }
-  const showLate = (tl, at) => tl.to('[data-late]', { y: 0, autoAlpha: 1, duration: 0.42, stagger: 0.06, ease: 'power3.out' }, at)
+  const showLate = (tl, at, duration = 0.42, stagger = 0.06) => tl.to('[data-late]', { y: 0, autoAlpha: 1, duration, stagger, ease: 'power3.out' }, at)
 
   /** Every so often a reflection crosses the header logo. */
   const glossLoop = useCallback(() => {
@@ -80,9 +80,8 @@ export default function App() {
   }, [still, glossLoop])
 
   /**
-   * The opening, one continuous camera move in 2.5 seconds:
-   * light traces the logo, crystal fills with red, through the letter O, whose rim tips over
-   * and becomes the orbit, past the metal edge of the phone, back to the hero.
+   * The opening, one continuous camera move in 2.5 seconds: light finds the crystal logo, red
+   * fills it, the camera flies through the letter O and finds the phone standing on its stone.
    */
   const play = useCallback(() => {
     revealed.current = true
@@ -90,36 +89,35 @@ export default function App() {
     gsap.set(canvas.current, { opacity: 1 })
     const tl = gsap.timeline()
     timeline.current = tl
-    tl.to(spark.current, { opacity: 0, duration: 0.15, ease: 'power1.in' }, 0)
-      // 1  Darkness, 0.00-0.35
-      .to(stage, { trace: 1, duration: 0.52, ease: 'sine.inOut' }, 0)
-      // 2  Liquid glass, 0.35-0.90
-      .to(stage, { glass: 1, duration: 0.34, ease: 'sine.out' }, 0.2)
-      .to(stage, { liquid: 1, duration: 0.5, ease: 'sine.inOut' }, 0.38)
-      .to(stage, { shine: 1, duration: 0.4, ease: 'sine.inOut' }, 0.66)
-      // 3  Through the O, 0.90-1.45
-      .to(stage, { dolly: 1, duration: 0.56, ease: 'power2.in' }, 0.84)
-      .to(stage, { tunnel: 1, duration: 0.78, ease: 'sine.in' }, 0.86)
-      .set(stage, { ringLight: 1, phone: 1 }, 1.1)
-      .to(stage, { exit: 1, duration: 0.50, ease: 'sine.inOut' }, 1.14)
-      // 4  Phone, 1.45-2.05
-      .to(stage, { glow: 1, duration: 0.7, ease: 'sine.out' }, 1.3)
-      .to(stage, { travel: 1, duration: 1.0, ease: 'power1.inOut' }, 1.2)
-      .to(stage, { spin: 1, duration: 0.86, ease: 'power3.inOut' }, 1.34)
-      .to(stage, { ring: 1, duration: 0.78, ease: 'power3.inOut' }, 1.5)
-      .to(stage, { rush: 0, duration: 1.0, ease: 'power2.out' }, 1.6)
-      .to(stage, { screen: 1, duration: 0.3, ease: 'power2.out' }, 1.76)
-      .to(stage, { mark: 1, duration: 0.8, ease: 'none' }, 1.8)
-      .set(stage, { mark: -1 }, 2.62)
-      .to('.shade', { opacity: 1, duration: 0.5, ease: 'sine.inOut' }, 1.5)
-      // 5  Website, 1.90-2.60
-      .to(logo.current, { '--lit': '130%', duration: 0.4, ease: 'sine.inOut' }, 1.88)
-      .fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.5, ease: 'sine.inOut' }, 1.96)
-      .call(() => headline.current.play(), null, 1.74)
-      .call(() => { seen.set(); setPlaying(false) }, null, 2.05)
-    showLate(tl, 2.06)
+    tl.to(spark.current, { opacity: 0, duration: 0.12, ease: 'power1.in' }, 0)
+      // 1  Crystal logo, 0.00-0.40
+      .to(stage, { trace: 1, duration: 0.42, ease: 'sine.out' }, 0)
+      .to(stage, { glass: 1, duration: 0.34, ease: 'sine.out' }, 0.06)
+      // 2  Liquid red, 0.40-0.80
+      .to(stage, { liquid: 1, duration: 0.44, ease: 'sine.inOut' }, 0.34)
+      .to(stage, { shine: 1, duration: 0.36, ease: 'sine.inOut' }, 0.54)
+      // 3  Through the O, 0.80-1.20
+      .to(stage, { dolly: 1, duration: 0.46, ease: 'power2.in' }, 0.74)
+      .to(stage, { tunnel: 1, duration: 0.70, ease: 'sine.in' }, 0.76)
+      .to(stage, { exit: 1, duration: 0.42, ease: 'sine.inOut' }, 1.02)
+      // 4  Phone on the stone, 1.20-1.70: first its edges, then the stone, then the display
+      .to(stage, { phone: 1, duration: 0.3, ease: 'sine.out' }, 1.06)
+      .to(stage, { glow: 1, duration: 0.55, ease: 'sine.out' }, 1.12)
+      .to(stage, { travel: 1, duration: 1.0, ease: 'power1.inOut' }, 1.1)
+      .to(stage, { spin: 1, duration: 1.34, ease: 'expo.out' }, 1.14)
+      .to(stage, { screen: 1, duration: 0.3, ease: 'power2.out' }, 1.40)
+      .to(stage, { mark: 1, duration: 0.8, ease: 'none' }, 1.44)
+      .set(stage, { mark: -1 }, 2.26)
+      .to('.shade', { opacity: 1, duration: 0.4, ease: 'sine.inOut' }, 1.3)
+      // 5  Headline, 1.50-2.30
+      .call(() => headline.current.play(), null, 1.5)
+      .to(logo.current, { '--lit': '130%', duration: 0.4, ease: 'sine.inOut' }, 1.7)
+      .fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.5, ease: 'sine.inOut' }, 1.9)
+      // 6  Tagline and controls, 2.10-2.50
+      .call(() => { seen.set(); setPlaying(false) }, null, 2.08)
+    showLate(tl, 2.1, 0.3, 0.04)
     tl.call(glossLoop)
-    tl.timeScale(1.05)
+    tl.timeScale(1.06) // room for a dropped frame inside the 2.5 seconds
   }, [glossLoop])
 
   /** Black. Only if the scene is not ready yet does a thread of light wait at the left edge. */

@@ -50,7 +50,7 @@
   }
   /* A floor of shadow, so white type always sits on near-black. */
   .shade {
-    position: absolute; inset: auto 0 0; height: 40%; z-index: 1; pointer-events: none;
+    position: absolute; inset: auto 0 0; height: 30%; z-index: 1; pointer-events: none;
     background: linear-gradient(to top, rgb(3 3 3 / 0.8), rgb(3 3 3 / 0.55) 60%, transparent);
   }
   .top { position: relative; z-index: 12; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -70,8 +70,8 @@
   }
 
   .copy { position: relative; z-index: 10; text-align: center; padding-bottom: 5.2svh; }
-  /* One centred line, 16.9em wide including word spaces, set to about three quarters of the page. */
-  .headline { display: flex; justify-content: center; gap: 0.33em; margin: 0; font-size: min(4.42vw, 10.4svh); }
+  /* One centred line, 16.9em wide including word spaces, set to about four fifths of the page. */
+  .headline { display: flex; justify-content: center; gap: 0.33em; margin: 0; font-size: min(4.85vw, 10.4svh); }
   .headline svg { display: block; flex: none; width: calc(var(--w) * 1em); height: calc(var(--h) * 1em); overflow: visible; }
   .hair { fill: none; stroke: #fff; stroke-width: 1.25px; stroke-linejoin: round; }
   .hair.dot { stroke: var(--color-hiqo); }
@@ -92,7 +92,7 @@
   @media (max-aspect-ratio: 19/20) {
     .logo { width: clamp(6rem, 25vw, 10rem); }
     .copy { padding-bottom: calc(3rem + 4.2svh); }
-    .headline { flex-direction: column; align-items: center; gap: 0.18em; font-size: min(10.8vw, 6.3svh); }
+    .headline { flex-direction: column; align-items: center; gap: 0.18em; font-size: min(10.8vw, 5.5svh); }
     .tagline { margin-top: clamp(0.875rem, 2.6svh, 1.75rem); font-size: clamp(1rem, 2.6vw, 1.5rem); }
     .glass.controls { right: 50%; translate: 50% 0; bottom: max(var(--gy-page), env(safe-area-inset-bottom)); }
     .round { height: 3rem; }

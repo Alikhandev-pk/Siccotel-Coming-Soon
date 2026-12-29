@@ -59,96 +59,173 @@ export const fullscreenVert = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.99999, 1.0); }`
 
-/** Black, with a soft pool of deep red behind the phone. */
+/** Black, with soft crimson studio light on a wall far behind the phone. */
 export const backdropFrag = /* glsl */ `
 varying vec2 vUv;
 uniform float uTime, uAspect, uGlow, uPulse, uPortrait;
 uniform vec2 uCentre, uMouse;
 ${COMMON}
 void main() {
-  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0) - uCentre - vec2(uMouse.x * -0.02, uMouse.y * 0.015);
-  p.x *= mix(1.0, 1.55, uPortrait);
-  float breathe = 1.0 + 0.10 * sin(uTime * 0.5);
-  float near = exp(-dot(p, p) * 9.0), wide = exp(-dot(p * vec2(0.62, 1.05), p * vec2(0.62, 1.05)) * 6.0);
-  vec3 col = (vec3(0.215, 0.0, 0.016) * near + vec3(0.070, 0.0, 0.006) * wide) * uGlow * breathe * (1.0 + 0.8 * uPulse);
+  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0) - uCentre - vec2(uMouse.x * -0.025, uMouse.y * 0.015);
+  p *= mix(vec2(1.0), vec2(2.1, 1.35), uPortrait);
+  // Two lamps that slowly trade places in strength.
+  float sway = sin(uTime * 0.42), breathe = 1.0 + 0.09 * sin(uTime * 0.6);
+  vec2 a = p - vec2(0.10 + 0.03 * sway, -0.02), b = p - vec2(-0.20 - 0.03 * sway, 0.10);
+  float near = exp(-dot(a * vec2(1.0, 0.92), a * vec2(1.0, 0.92)) * 12.0) * (1.0 + 0.10 * sway);
+  float left = exp(-dot(b, b) * 11.0) * (1.0 - 0.18 * sway);
+  float wide = exp(-dot(p * vec2(0.60, 1.05), p * vec2(0.60, 1.05)) * 5.0);
+  // Thin haze, only felt as unevenness in the light.
+  vec2 h = p * 3.2 + vec2(uTime * 0.035, 0.0);
+  float haze = 1.0 + 0.10 * sin(h.x * 1.3 + 1.7 * sin(h.y * 0.9 + uTime * 0.05)) * sin(h.y * 1.7 - 1.2 * sin(h.x * 0.7));
+  vec3 col = (vec3(0.265, 0.0, 0.018) * near + vec3(0.080, 0.0, 0.006) * left + vec3(0.026, 0.0, 0.003) * wide) * haze;
+  col *= uGlow * breathe * (1.0 + 0.8 * uPulse);
   // Dither: the glow is so dark that it would band without it.
   col += (hash(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 160.0;
   gl_FragColor = vec4(max(col, vec3(FLOOR)), 1.0);
 }`
 
-export const orbitVert = /* glsl */ `
-attribute vec3 arc;
-varying vec3 vP, vN, vArc;
-uniform float uFlow;
-void main() {
-  // A slow swell travels round the loop.
-  vec3 q = position + normal * arc.z * 0.13 * sin(arc.x * 3.0 - uFlow * 0.55);
-  vec4 w = modelMatrix * vec4(q, 1.0);
-  vP = w.xyz;
-  vN = normalize(mat3(modelMatrix) * normal);
-  vArc = arc;
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`
-
-/** Clear red glass: refracts the picture behind it, mirrors the studio, carries moving light. */
-export const orbitFrag = /* glsl */ `
-varying vec3 vP, vN, vArc;
-uniform sampler2D uScene;
-uniform vec2 uRes, uMouse;
-uniform float uTime, uFlow, uTheta, uLight, uPulse, uInner, uFace;
+/** Tileable grain for the stone. xy = slope, z = height, w = flecks. */
+export const stoneBakeFrag = /* glsl */ `
+varying vec2 vUv;
 ${COMMON}
-// Three studio lamps: a long bar overhead, a tall window right, a strip left.
-float lamps(vec3 d, float soft) {
-  float mx = uMouse.x * 0.35, sway = 0.12 * sin(uTime * 0.31);
-  float s = softbox(d, vec3(-0.45 + mx + sway, 0.85, 0.30), vec2(0.55, 0.13), soft);
-  s += softbox(d, vec3(0.80 + mx - sway, 0.35, 0.35), vec2(0.16, 0.60), soft);
-  s += softbox(d, vec3(-0.92 + mx, 0.05, 0.30), vec2(0.10, 0.70), soft) * 0.8;
-  return s;
+float value(vec2 p, float n) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec2 a = mod(i, n), b = mod(i + 1.0, n);
+  return mix(mix(hash(a + n), hash(vec2(b.x, a.y) + n), f.x), mix(hash(vec2(a.x, b.y) + n), hash(b + n), f.x), f.y);
+}
+float rock(vec2 u) {
+  float h = 0.0, amp = 0.5, n = 5.0;
+  vec2 w = vec2(value(u * 4.0, 4.0), value(u * 4.0 + 1.7, 4.0)) * 0.10;
+  for (int i = 0; i < 7; i++) {
+    float v = value((u + w) * n, n);
+    h += amp * (i < 3 ? 1.0 - abs(v * 2.0 - 1.0) : v); // ridges first, then plain grain
+    amp *= 0.54; n *= 2.0;
+  }
+  float pit = value(u * 40.0, 40.0);
+  return h - 0.22 * smoothstep(0.74, 0.92, pit);
 }
 void main() {
-  vec3 V = normalize(cameraPosition - vP), N = normalize(vN) * (uInner > 0.5 ? -1.0 : 1.0);
-  float ndv = sat(dot(N, V)), rim = 1.0 - ndv, px = fwidth(rim);
-  float a = vArc.x;
-  float turn = cos(a) * cos(a);                        // 1 at the two ends
-  float front = 0.5 + 0.5 * sin(a);
+  const float e = 1.0 / 1024.0;
+  float h = rock(vUv), x = rock(vUv + vec2(e, 0.0)), y = rock(vUv + vec2(0.0, e));
+  float fleck = smoothstep(0.86, 0.97, value(vUv * 256.0, 256.0)) * smoothstep(0.45, 0.75, value(vUv * 24.0, 24.0));
+  gl_FragColor = vec4(clamp(vec2(x - h, y - h) * 11.0 + 0.5, 0.0, 1.0), clamp(h * 0.75, 0.0, 1.0), fleck);
+}`
 
-  // Light inside the glass: one red wave and, half a lap away, a silver one.
-  float r1 = mod(uTheta - a, 6.28318), r2 = mod(uTheta - a + 3.6, 6.28318);
-  float red = smoothstep(0.0, 0.45, r1) * exp(-r1 * 1.5) * 1.7;
-  float silver = smoothstep(0.0, 0.30, r2) * exp(-r2 * 2.6) * 1.8;
-  float light = mix(0.40 + 1.05 * turn + 0.20 * front, 1.15, uFace) * (0.62 + 0.95 * red) * (1.0 + uPulse);
+export const stoneVert = /* glsl */ `
+attribute float cavity;
+varying vec3 vP, vN;
+varying float vCavity;
+void main() {
+  vP = position; vN = normal; vCavity = cavity;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`
 
-  // Folds in the wall, drawn out along the loop and slowly turning round its section.
-  float drift = a * 1.0 - uFlow * 0.30 + 0.8 * sin(a * 2.0 + uFlow * 0.25);
-  float fold = abs(sin(vArc.y * 0.5 + drift * 0.5)), fold2 = abs(sin(vArc.y * 0.5 - drift * 0.8 + 1.1));
-  float line = glint(fold, 0.035, fwidth(fold)) + 0.7 * glint(fold2, 0.022, fwidth(fold2));
-  float sheen = exp(-fold * 3.6);
+/** Honed graphite. Lit in its own space, where the phone and the lamps stand still. */
+export const stoneFrag = /* glsl */ `
+varying vec3 vP, vN;
+varying float vCavity;
+uniform sampler2D uGrain;
+uniform vec3 uCam, uCentre;
+uniform mat3 uAxes;
+uniform vec2 uHalf;
+uniform float uTime, uLit, uOn, uPulse, uWide, uShine;
+${COMMON}
+// Slope of the grain seen from three sides, as a vector in space.
+vec4 grain(vec3 p, vec3 w) {
+  // Sides that barely count are not read. Gradients are taken outside the branches.
+  vec2 dx = dFdx(p.xy), dy = dFdy(p.xy); float zx = dFdx(p.z), zy = dFdy(p.z);
+  const vec4 flat_ = vec4(0.5, 0.5, 0.5, 0.0);
+  vec4 a = w.x > 0.04 ? textureGrad(uGrain, p.zy, vec2(zx, dx.y), vec2(zy, dy.y)) : flat_;
+  vec4 b = w.y > 0.04 ? textureGrad(uGrain, p.xz, vec2(dx.x, zx), vec2(dy.x, zy)) : flat_;
+  vec4 c = w.z > 0.04 ? textureGrad(uGrain, p.xy, dx, dy) : flat_;
+  a.xy -= 0.5; b.xy -= 0.5; c.xy -= 0.5;
+  return vec4(vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(c.x, c.y, 0.0) * w.z, a.z * w.x + b.z * w.y + c.z * w.z);
+}
+float box(vec2 p, vec2 b) { vec2 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
+// Where a ray meets the phone. x = distance along the ray, y = distance outside its outline.
+vec2 meet(vec3 q, vec3 d, out vec2 at) {
+  float s = -q.z / (abs(d.z) < 1e-4 ? 1e-4 : d.z);
+  at = q.xy + d.xy * s;
+  return vec2(s, box(at, uHalf - 0.12) - 0.12);
+}
+float shadow(vec3 q, vec3 L, float size) {
+  vec2 at; vec2 m = meet(q, L * uAxes, at);
+  float soft = 0.05 + m.x * size;
+  return m.x < 0.0 ? 1.0 : smoothstep(-soft, soft, m.y);
+}
+float ggx(float ndh, float r) { float a = r * r, k = ndh * ndh * (a * a - 1.0) + 1.0; return a * a / (3.1416 * k * k); }
+vec3 lamp(vec3 N, vec3 V, vec3 L, float size, float rough, vec3 albedo) {
+  float ndl = sat((dot(N, L) + 0.12) / 1.12), ndv = sat(dot(N, V)) + 0.05;
+  vec3 H = normalize(L + V);
+  float r = min(rough + size, 1.0), k = (r + 1.0) * (r + 1.0) / 8.0;
+  float f = 0.045 + 0.955 * pow(1.0 - sat(dot(V, H)), 5.0);
+  float s = ggx(sat(dot(N, H)), r) * f / (4.0 * (ndl * (1.0 - k) + k) * (ndv * (1.0 - k) + k));
+  return (albedo / 3.1416 + min(s, 3.5)) * ndl;
+}
+void main() {
+  // It sinks into the dark at its foot and towards its ends. Nothing to work out there.
+  float fade = smoothstep(-0.68, -0.16, vP.y) * smoothstep(1.10, 0.66, abs(vP.x - uCentre.x) / uWide) * uLit;
+  if (fade < 0.004) { gl_FragColor = vec4(vec3(FLOOR), 1.0); return; }
+  vec3 n = normalize(vN), V = normalize(uCam - vP);
+  vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z;
+  vec4 g1 = grain(vP * 0.42, w), g2 = grain(vP * 1.55 + 0.37, w);
+  vec3 q = (vP - uCentre) * uAxes;                          // this point, seen from the phone
+  float shelf = length(max(abs(q.xz) - vec2(uHalf.x - 0.06, 0.06), 0.0));
+  float honed = exp(-shelf * 3.2);                          // the seat is ground smoother
+  vec4 g3 = grain(vP * 4.1 + 0.71, w);
+  vec3 G = (g1.xyz * 2.3 + g2.xyz * 2.2 + g3.xyz * 1.0) * mix(1.0, 0.40, honed);
+  vec3 N = normalize(n - (G - n * dot(G, n)));
+  float h = g1.w * 0.45 + g2.w * 0.35 + g3.w * 0.20;
+  float fleck = texture2D(uGrain, (w.y > 0.5 ? vP.xz : vP.xy) * 0.9).w;
 
-  vec3 R = reflect(-V, N), T = refract(-V, N, 0.67);
-  float mirror = lamps(R, 0.03), within = lamps(reflect(T, -N), 0.10);
+  vec3 albedo = vec3(0.040, 0.040, 0.044) * (0.25 + 1.4 * h * h);
+  float rough = clamp(0.30 + 0.34 * h - 0.08 * honed - 0.16 * fleck, 0.16, 0.9);
+  float contact = 1.0 - 0.93 * exp(-shelf * shelf * 90.0) * 0.75 - 0.52 * exp(-shelf * 4.2);
+  float ao = mix(0.35, 1.0, vCavity) * smoothstep(0.18, 0.62, h + 0.18) * max(contact, 0.03);
 
-  // Distance to the silhouette in pixels, so the outline is one clean line at any thickness.
-  float e = ndv * ndv, off = e / max(fwidth(e), 0.012), wide = uRes.y / 620.0;
-  float outline = exp(-off * off / (wide * wide * 1.6));
-
-  vec3 glow = vec3(1.0, 0.0, 0.055) * light * (pow(rim, 4.0) * 0.60 + sheen * 0.36 * (0.3 + 0.7 * turn) + 0.030 + 0.050 * turn);
-  // Polished outline, and the inner wall a little inside it.
-  glow += mix(vec3(1.0, 0.06, 0.10), vec3(1.0, 0.72, 0.72), sat(0.25 + 0.5 * turn * red + silver)) * light * (outline * 0.80 + glint(rim - 0.56, 0.030, px) * 0.42);
-  glow += mix(vec3(1.0, 0.10, 0.14), vec3(1.0, 0.85, 0.85), sat(silver)) * line * light * 0.40;
-  glow += vec3(1.0, 0.93, 0.93) * (mirror * (0.14 + 1.30 * turn) + within * 0.75 * turn) * (0.75 + 0.85 * silver);
-  glow += vec3(1.0, 0.84, 0.84) * silver * (pow(rim, 3.0) * 0.45 + sheen * 0.22);
-
-  if (uInner > 0.5) {
-    gl_FragColor = vec4(glow * 0.30 * uLight, 1.0);
-    return;
+  // Red lamps behind the phone. They drift, and their reflections travel across the stone.
+  float t = uTime, boost = 1.0 + 0.9 * uPulse;
+  vec3 l1 = vec3(1.7 * sin(t * 0.38), 1.35, -2.4) - vP, l2 = vec3(uWide * 1.05 + 0.4 * sin(t * 0.27 + 1.0), 0.75, -0.9) - vP;
+  vec3 l3 = vec3(-uWide * 1.10 + 0.5 * sin(t * 0.23 + 2.0), 0.95, -0.7) - vP;
+  float d1 = dot(l1, l1), d2 = dot(l2, l2), d3 = dot(l3, l3);
+  vec3 crimson = vec3(1.0, 0.0, 0.055);
+  vec3 col = crimson * lamp(N, V, l1 / sqrt(d1), 0.16, rough, albedo) * 120.0 / (1.0 + d1) * shadow(q, l1, 0.16) * (1.0 + 0.14 * sin(t * 0.6));
+  col += crimson * lamp(N, V, l2 / sqrt(d2), 0.12, rough, albedo) * 46.0 / (0.7 + d2) * (1.0 + 0.30 * sin(t * 0.47)) * shadow(q, l2, 0.2);
+  col += crimson * lamp(N, V, l3 / sqrt(d3), 0.12, rough, albedo) * 36.0 / (0.7 + d3) * (1.0 - 0.30 * sin(t * 0.47)) * shadow(q, l3, 0.2);
+  col *= boost;
+  // A dim silver lamp, low and to the left, draws the relief; a weaker one overhead fills in.
+  vec3 l4 = normalize(vec3(-3.4, 1.7, 0.2) - vP), l5 = normalize(vec3(1.2, 3.0, 2.2) - vP);
+  vec3 silver = vec3(0.90, 0.92, 1.0);
+  col += silver * lamp(N, V, l4, 0.10, rough, albedo) * 11.0 * exp(-dot(vP.xz, vP.xz) * 0.10) * shadow(q, l4, 0.25);
+  col += silver * lamp(N, V, l5, 0.25, rough, albedo) * 5.5 * exp(-dot(vP.xz, vP.xz) * 0.12);
+  // The light that crosses the display goes on across the stone.
+  if (uShine > 0.001 && uShine < 0.999) {
+    vec3 l6 = vec3(mix(-1.3, 1.3, uShine) * uWide, 0.85, 0.55) - vP;
+    float d6 = dot(l6, l6);
+    col += vec3(1.0, 0.86, 0.86) * lamp(N, V, l6 / sqrt(d6), 0.10, rough, albedo) * 9.0 / (0.5 + d6) * sin(uShine * 3.1416);
   }
-  // What lies behind, bent by the section and only lightly stained.
-  vec2 uv = gl_FragCoord.xy / uRes;
-  vec2 bend = -N.xy * pow(rim, 1.5) * vec2(uRes.y / uRes.x, 1.0) * 0.060;
-  vec3 seen = texture2D(uScene, clamp(uv + bend, 0.001, 0.999)).rgb;
-  vec3 col = seen * vec3(0.96, 0.58, 0.60);
-  col *= 1.0 - 0.40 * smoothstep(0.45, 0.85, rim) * smoothstep(0.0, 4.0, off); // denser where the wall is seen edge-on
-  gl_FragColor = vec4(mix(texture2D(uScene, uv).rgb, col + glow, uLight), 1.0);
+
+  // The display lights the stone in front of it, and is mirrored in the honed part.
+  float ahead = max(q.z, 0.0), low = box(q.xy + vec2(0.0, uHalf.y * 0.55), vec2(uHalf.x * 0.8, uHalf.y * 0.4));
+  col += crimson * albedo * uOn * 6.5 * smoothstep(0.0, 0.25, ahead) * exp(-ahead * 1.3 - max(low, 0.0) * 1.6);
+  vec3 R = reflect(-V, normalize(mix(n, N, 0.42)));
+  vec2 at; vec2 m = meet(q, R * uAxes, at);
+  if (m.x > 0.0 && q.z > 0.0) {
+    float blur = 0.05 + m.x * 0.26, inside = smoothstep(blur, -blur, m.y);
+    float bands = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(at.y * 2.3 - at.x * 1.6 + t * 0.35), 2.0);
+    float f = 0.06 + 0.94 * pow(1.0 - sat(dot(n, V)), 5.0);
+    float edge = exp(-pow(m.y / blur, 2.0));
+    col = mix(col, col * 0.35, inside * f * 0.8);
+    col += (crimson * bands * 1.6 * uOn * inside + vec3(0.75, 0.62, 0.64) * edge * 0.12) * f * (1.0 - rough * 0.8) * exp(-m.x * 0.55);
+  }
+  col += vec3(1.0, 0.55, 0.55) * fleck * dot(col, vec3(0.5)) * 0.8;
+  col *= ao;
+
+  col *= fade;
+  col = 1.0 - exp(-col * 1.6);
+  col += (hash(gl_FragCoord.xy + fract(t) * 37.0) - 0.5) / 220.0;
+  gl_FragColor = vec4(max(col, vec3(FLOOR)), 1.0);
 }`
 
 export const phoneVert = /* glsl */ `
@@ -176,7 +253,7 @@ vec3 studio(vec3 R, float soft) {
   return c;
 }`
 
-/** Extra light for the physical titanium: brushed grain, polished chamfers, antenna breaks, the ring's light. */
+/** Extra light for the physical titanium: brushed grain, polished chamfers, antenna breaks, travelling light. */
 export const metalPatch = {
   vertexHead: 'varying vec3 vWp, vLp, vLn;\n',
   vertexBody: 'vLp = position; vLn = normal; vWp = (modelMatrix * vec4(position, 1.0)).xyz;\n',
@@ -197,12 +274,14 @@ roughnessFactor = mix(roughnessFactor + 0.05 * grain(), 0.12, chamfer());`,
   float edge = chamfer();
   // Lamps stand close to the phone, so their light falls off along its length.
   float fall = exp(-pow((vLp.y - 0.75) / 0.85, 2.0)) + 0.45 * exp(-pow((vLp.y + 1.25) / 0.40, 2.0));
-  outgoingLight *= mix(0.16 + 1.30 * fall, 1.25 + 1.70 * fall, edge);
+  outgoingLight *= mix(0.24 + 1.60 * fall, 1.70 + 2.10 * fall, edge);
   outgoingLight += vec3(1.0, 0.0, 0.05) * (0.006 + 0.42 * comet) * mix(0.45 + 0.55 * rear, 1.0, edge);
   outgoingLight += vec3(1.0, 0.55, 0.52) * edge * pow(comet, 1.5) * 0.9;
   // Antenna breaks across the band.
   float gap = min(min(abs(vLp.x + 0.42), abs(vLp.x - 0.42)) + step(abs(vLp.y), 1.5) * 9.0, abs(abs(vLp.y) - 1.22) + step(vLp.x, 0.0) * step(0.0, vLp.y) * 9.0);
   outgoingLight *= 0.25 + 0.75 * smoothstep(0.004, 0.009, gap);
+  // Darker where it meets the stone.
+  outgoingLight *= mix(0.22, 1.0, smoothstep(-1.62, -1.36, vLp.y));
   outgoingLight *= uLit;
 }
 #include <opaque_fragment>`,
@@ -230,13 +309,13 @@ float shape(vec2 p, vec2 b, float r) {
 
 // The same glass as the background, folded across the display and kept clear of the centre.
 vec3 wallpaper(vec2 p) {
-  float t = uTime * 1.15 + 3.0, through = 1.0, lamp = 0.35 + uMouse.x * 0.5;
+  float t = uTime * 1.45 + 3.0, through = 1.0, lamp = 0.35 + uMouse.x * 0.5;
   vec2 q = vec2(0.80 * p.x + 0.60 * p.y, -0.60 * p.x + 0.80 * p.y);
   vec3 c = sheet(q, through, vec4(-0.62, 0.42, 1.30, 0.4), t, 0.006, lamp);
   c += sheet(q, through, vec4(0.66, 0.46, 1.15, 3.5), t * 0.9, 0.012, lamp + 0.5);
   c += sheet(q, through, vec4(-0.20, 0.55, 0.90, 5.2), t * 0.7, 0.060, lamp - 0.4) * 0.60;
   float centre = exp(-(p.x * p.x * 0.55 + p.y * p.y * 3.2));
-  return c * 2.7 * (1.0 - 0.86 * centre) * (1.0 + uPulse) + vec3(0.010, 0.0, 0.001);
+  return c * 3.2 * (1.0 - 0.86 * centre) * (1.0 + uPulse) + vec3(0.010, 0.0, 0.001);
 }
 
 // The headline's liquid mask: one curved wave that travels through the word, narrow at its
@@ -287,14 +366,13 @@ void main() {
   // A large, very soft lamp in the upper left, moving with the pointer.
   vec2 h = vec2(p.x + 0.62 - uSweep * 0.8, (p.y - 1.05) * 0.55 + uMouse.y * 0.12);
   col += vec3(0.80, 0.81, 0.86) * exp(-dot(h, h) * 3.4) * 0.040;
-  // The rim of the glass catches the ring's travelling light.
+  // The rim of the glass catches the light that travels round the frame.
   float at = atan(vP.x - uOrigin.x, vP.y - uOrigin.y), behind = mod(uTheta - at, 6.28318);
   float comet = smoothstep(0.0, 0.15, behind) * exp(-behind * 2.6);
   col += vec3(0.88, 0.89, 0.93) * glint(outer + 0.009, 0.0045, fwidth(outer)) * (0.10 + 0.40 * gauss(p.x + 0.72, 0.30) * smoothstep(-0.6, 1.4, p.y));
   col += RED * roll * (0.08 + 0.60 * comet);
-  // The front of the orbit throws a little red on the glass it crosses.
-  float cross_ = p.y + 0.98 - p.x * 0.42;
-  col += RED * exp(-cross_ * cross_ * 9.0) * 0.055 * uGlow;
+  // Red light comes back up from the stone.
+  col += RED * exp(-(p.y + uHalf.y) * 3.4) * 0.050 * uGlow;
   col *= mix(0.0, 1.0, uLit);
   gl_FragColor = vec4(col, 1.0);
 }`

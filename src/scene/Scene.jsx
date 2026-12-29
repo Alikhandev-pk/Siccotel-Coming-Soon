@@ -4,7 +4,6 @@ import * as THREE from 'three'
 import { isPortrait, layout, motion, pointer, stage } from '../stage.js'
 import { createIntro } from './intro.js'
 import { createLogoField } from './logoField.js'
-import { createOrbit } from './orbit.js'
 import Phone from './Phone.jsx'
 import { backdropFrag, fullscreenVert } from './shaders.js'
 import { bakeStudio } from './studio.js'
@@ -12,10 +11,10 @@ import { bakeStudio } from './studio.js'
 const STILL_TIME = 7.2 // composed moment, used when motion is reduced
 const CAM_Z = 10
 const mix = THREE.MathUtils.lerp
-const FAR_END = 0.012, PASSED = 0.76 // radius of the tunnel's end, in viewport heights
+const FAR_END = 0.012 // radius of the tunnel's end, in viewport heights
 const logMix = (a, b, k) => Math.exp(mix(Math.log(a), Math.log(b), k))
 
-/** Settles the rig, then draws phone, backdrop, glass orbit and, during the opening, what covers them. */
+/** Settles the rig, then draws phone and stone, backdrop and, during the opening, what covers them. */
 function Director({ still, first, onReady }) {
   const { gl, scene, camera, size, invalidate } = useThree()
   const frames = useRef(0)
@@ -24,11 +23,10 @@ function Director({ still, first, onReady }) {
   const field = useMemo(createLogoField, [])
   const env = useMemo(() => bakeStudio(gl), [gl])
   const intro = useMemo(() => createIntro(field, env.texture), [field, env])
-  const orbit = useMemo(createOrbit, [])
-  useEffect(() => () => { intro.dispose(); env.dispose(); orbit.dispose() }, [intro, env, orbit])
+  useEffect(() => () => { intro.dispose(); env.dispose() }, [intro, env])
   const rig = useRef({
-    t: STILL_TIME, flow: STILL_TIME, theta: 0, turn: 1.25, markFrom: 0, px: 0.005, still,
-    mouse: new THREE.Vector2(), spot: new THREE.Vector3(), phone: { x: 0, y: 0, height: 1 },
+    t: STILL_TIME, theta: 0, turn: 1.25, markFrom: 0, still,
+    mouse: new THREE.Vector2(), phone: { x: 0, y: 0, height: 1 },
   })
 
   const fx = useMemo(() => {
@@ -50,7 +48,7 @@ function Director({ still, first, onReady }) {
     let live = true
     let later
     const opening = () => [gl.compileAsync(intro.behind, camera), gl.compileAsync(intro.front, camera)]
-    Promise.allSettled([gl.compileAsync(fx.back, fx.cam), gl.compileAsync(scene, camera), gl.compileAsync(orbit.scene, camera), ...(first ? opening() : [])]).then(() => {
+    Promise.allSettled([gl.compileAsync(fx.back, fx.cam), gl.compileAsync(scene, camera), ...(first ? opening() : [])]).then(() => {
       if (!live) return
       compiled.current = true
       invalidate(3)
@@ -58,31 +56,27 @@ function Director({ still, first, onReady }) {
       if (!first && !still) later = setTimeout(opening, 1500)
     })
     return () => { live = false; clearTimeout(later) }
-  }, [gl, fx, scene, camera, intro, orbit, first, still, invalidate])
+  }, [gl, fx, scene, camera, intro, first, still, invalidate])
 
   // Priority -1: the rig settles before the phone reads it.
   useFrame((_, delta) => {
     const r = rig.current
     const dt = motion.paused || still ? 0 : Math.min(delta, 0.05)
     r.t += dt
-    r.flow += dt * (1 + stage.rush * 4)
-    r.turn += dt * 0.70 // one lap in nine seconds
-    r.theta = r.turn - (1 - stage.travel) * 7.4
+    r.turn += dt * 0.80 // the light on the frame laps the phone in eight seconds
+    r.theta = r.turn - (1 - stage.travel) * 5.4
     if (stage.mark >= 0) r.markFrom = r.t
     r.mouse.lerp(pointer, 1 - Math.exp(-Math.min(delta, 0.05) * 5))
     const { t, mouse } = r
     const { width, height } = size
     const l = layout(width, height)
     const viewH = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
-    r.px = viewH / height
     r.phone.x = l.x * viewH
     r.phone.y = l.y * viewH
     r.phone.height = l.height * viewH
 
-    // The end of the tunnel is a ring of glass. It grows until the camera has passed through,
-    // then tips over and becomes the orbit around the phone.
-    const radius = stage.ring > 0 ? logMix(PASSED, l.ringR, stage.ring) : logMix(FAR_END, PASSED, stage.exit)
-    r.spot.copy(orbit.update({ t, flow: r.flow, theta: r.theta, mouse, layout: l, viewH, hole: radius, still }))
+    // The end of the tunnel opens until the camera has passed through it.
+    const radius = logMix(FAR_END, Math.hypot(width / height, 1) * 0.54, stage.exit)
     const u = fx.u
     u.uCentre.value.set(l.x, l.y)
     u.uTime.value = t
@@ -117,7 +111,6 @@ function Director({ still, first, onReady }) {
     if (warm || !intro.covers()) {
       gl.render(scene, camera)
       gl.render(fx.back, fx.cam)
-      orbit.render(gl, camera)
     }
     if ((warm && first) || intro.active()) {
       gl.clearDepth()

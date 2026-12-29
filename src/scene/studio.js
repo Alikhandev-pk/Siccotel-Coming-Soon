@@ -7,7 +7,7 @@ const CARDS = [
   ['#f4f5fa', 5, 7, 0.7, [0.5, 6, 1.2]], // overhead bar
   ['#f4f5fa', 7, 0.42, 8, [4.3, 1, -4.4]], // hairline down the visible side
   ['#8d8f98', 0.55, 4, 5, [-3, 3, 6]], // weak front fill
-  ['#ff0008', 1.1, 0.9, 7, [6.2, -0.5, -0.6]], // the eclipse, behind right
+  ['#ff0008', 1.1, 0.9, 7, [6.2, -0.5, -0.6]], // red lamp, behind right
   ['#ff0008', 1.4, 1.2, 6, [-5, -2, -3.5]], // and behind left
 ]
 

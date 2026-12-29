@@ -98,7 +98,7 @@ export default function Headline({ ref }) {
     }
     return {
       hide() { stop(); r.paused = false; gsap.set(root.current, { opacity: 0 }); state.open = 1; state.fill = 0; draw() },
-      /** Hairline, liquid sweep, solid: 850ms. Then the ambient cycle. */
+      /** Hairline, liquid sweep, solid: 800ms. Then the ambient cycle. */
       play() {
         stop()
         state.open = 1
@@ -106,7 +106,7 @@ export default function Headline({ ref }) {
         draw()
         r.intro = gsap.timeline({ onComplete: () => { settle(); ambient() } })
           .fromTo(root.current, { opacity: 0 }, { opacity: 1, duration: 0.12, ease: 'power2.out' }, 0)
-          .to(state, { fill: 1, duration: 0.75, ease: 'sine.inOut', onUpdate: draw }, 0.1)
+          .to(state, { fill: 1, duration: 0.75, ease: 'sine.inOut', onUpdate: draw }, 0.05)
       },
       solid() { stop(); gsap.set(root.current, { opacity: 1 }); settle() },
       pause(on) {

@@ -93,7 +93,7 @@ if (abs(vLn.z) > 0.5) {
 
   // Lit first where the tracing light has already passed.
   float lit = smoothstep(0.0, 0.35, uGlass * 1.5 - (vLp.x + 0.5));
-  outgoingLight = mix(crystal * lit, liquid, inside);
+  outgoingLight = max(mix(crystal * lit, liquid, inside), vec3(0.00091)); // never darker than the page
 }
 #include <opaque_fragment>`,
 }
@@ -112,7 +112,7 @@ void main() {
   vec2 q = p / uLetter.z;
   q = vec2(q.x - q.y * 0.20, q.y) / vec2(0.080, 0.096);
   float mask = max(smoothstep(1.0, 0.96, length(q)), uInside);
-  // Rounder the deeper it goes: from the shape of the letter to the circle of the eclipse.
+  // Rounder the deeper it goes: from the shape of the letter to the circle at its end.
   float shape = mix(length(q) * uLetter.z * 0.088, len, smoothstep(0.0, 0.6, uInside));
   float z = 0.42 / max(shape, 0.004);
 
@@ -125,7 +125,7 @@ void main() {
   float h = 0.12 + 0.52 * silk + 0.20 * w * w + 0.42 * hoop;
   vec3 col = ramp(h) * (0.25 + 0.75 * deep) + vec3(1.0, 0.74, 0.72) * gloss * (0.20 + 0.45 * hoop) * deep;
 
-  // The far end: first a point of light, then the rim of the eclipse.
+  // The far end: first a point of light, then a glowing rim.
   float gap = max(len - uHole, 0.0) / (max(uHole, 0.0) + 0.03);
   col += vec3(1.0, 0.10, 0.12) * exp(-gap * 5.0) * 0.55 + vec3(1.0, 0.70, 0.68) * exp(-gap * 26.0) * 0.45 * step(0.0, uHole);
   float edge = max(uPx * 1.5, uHole * 0.02);
