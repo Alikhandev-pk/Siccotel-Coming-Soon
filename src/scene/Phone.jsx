@@ -32,7 +32,7 @@ export default function Phone({ rig, field, env }) {
   const parts = useMemo(() => {
     const shared = {
       uMouse: { value: new THREE.Vector2() }, uTime: { value: 0 }, uLit: { value: 0 }, uTheta: { value: 0 },
-      uPulse: { value: 0 }, uSweep: { value: 0 }, uOrigin: { value: new THREE.Vector2() },
+      uPulse: { value: 0 }, uSweep: { value: 0 }, uGlow: { value: 0 }, uOrigin: { value: new THREE.Vector2() },
     }
     return {
       shared,
@@ -42,7 +42,7 @@ export default function Phone({ rig, field, env }) {
       volume: new RoundedBoxGeometry(0.036, 0.50, 0.052, 5, 0.013),
       slotS: new RoundedBoxGeometry(0.006, 0.288, 0.068, 3, 0.003),
       slotL: new RoundedBoxGeometry(0.006, 0.518, 0.068, 3, 0.003),
-      metal: titanium(shared, env, '#77777e', 0.24),
+      metal: titanium(shared, env, '#a3a3ab', 0.20),
       slot: new THREE.MeshBasicMaterial({ color: '#010101', toneMapped: false }),
       face: new THREE.ShaderMaterial({
         vertexShader: phoneVert,
@@ -61,7 +61,7 @@ export default function Phone({ rig, field, env }) {
   useEffect(() => () => Object.values(parts).forEach((p) => p.dispose?.()), [parts])
 
   useFrame(() => {
-    const { t, theta, mouse, phone, px, still } = rig.current
+    const { t, spot, mouse, phone, px, still } = rig.current
     const g = root.current
     const { phone: e, spin, mark } = stage
     g.visible = e > 0.001
@@ -86,9 +86,11 @@ export default function Phone({ rig, field, env }) {
     u.uMouse.value.copy(mouse)
     u.uTime.value = t
     u.uLit.value = e
-    u.uTheta.value = theta
-    u.uPulse.value = stage.pulse
+    // The frame is lit from wherever the light in the orbit is now.
     u.uOrigin.value.set(g.position.x, g.position.y)
+    u.uTheta.value = Math.atan2(spot.x - g.position.x, (spot.y - g.position.y) * 2.2) + 0.5
+    u.uGlow.value = stage.ringLight * stage.ring
+    u.uPulse.value = stage.pulse
     u.uSweep.value = Math.sin(t * 0.35) * 0.15 + mouse.x * 0.45 + near * 1.4
     parts.metal.envMapRotation.set(mouse.y * 0.18, -mouse.x * 0.30, 0)
 

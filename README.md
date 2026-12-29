@@ -1,6 +1,6 @@
 # HIQO: Coming Soon
 
-Pre-launch teaser. A light traces the logo, crystal fills with red, the camera flies through the letter O, leaves through a glass eclipse and pulls back from the metal edge of a phone to the hero, all in 2.6 seconds.
+Pre-launch teaser. A light traces the logo, crystal fills with red, the camera flies through the letter O, its rim tips over and becomes a glass orbit around a phone, all in 2.5 seconds.
 
 React + Vite, Tailwind CSS, GSAP, React Three Fiber, custom GLSL. Needs Node 22.13 or newer.
 
@@ -39,6 +39,7 @@ To export, run the export command with the same three variables set.
 ## Replacing things
 
 - **Phone**: a concept, not a real product design. Geometry is in `src/scene/phoneGeometry.js`, pose in `src/scene/Phone.jsx`, studio lights in `src/scene/studio.js`.
+- **Glass orbit**: shape in `src/scene/orbit.js`, glass in `orbitFrag` in `src/scene/shaders.js`. Its size and angle, and the phone's place, are in `layout` in `src/stage.js`.
 - **Headline font**: Archivo Expanded, the wide cut of Archivo Black (open licence). The headline itself is stored as outlines in `src/ui/headlineGlyphs.js`, so changing its font or wording means exporting new outlines.
-- **Intro**: the timeline is `play` in `src/App.jsx`; the 3D logo and tunnel are in `src/scene/intro.js` and `introShaders.js`. It plays once per browser session. The round buttons beside Notify Me replay it and pause all motion.
+- **Intro**: the timeline is `play` in `src/App.jsx`; the 3D logo and tunnel are in `src/scene/intro.js` and `introShaders.js`. It plays once per browser session. The pill at the bottom right replays it and pauses all motion.
 - **Still images** for low-end devices and link previews: `public/hero-*.webp`, `public/og.jpg`.

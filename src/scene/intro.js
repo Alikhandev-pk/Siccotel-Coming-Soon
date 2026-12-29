@@ -103,7 +103,7 @@ export function createIntro(field, env) {
   const tube = new THREE.ShaderMaterial({
     vertexShader: fullscreenVert, fragmentShader: tunnelFrag, transparent: true, depthTest: false, depthWrite: false,
     uniforms: {
-      uAspect: { value: 1 }, uPx: { value: 0.001 }, uTravel: { value: 0 }, uLight: { value: 0 }, uHole: { value: 0 }, uInside: { value: 0 },
+      uAspect: { value: 1 }, uPx: { value: 0.001 }, uTravel: { value: 0 }, uLight: { value: 0 }, uHole: { value: 0 }, uInside: { value: 0 }, uAlpha: { value: 1 },
       uLetter: { value: new THREE.Vector3(0, 0, 1) },
     },
   })
@@ -162,6 +162,7 @@ export function createIntro(field, env) {
       u.uTravel.value = stage.tunnel
       u.uLight.value = smoothstep(dolly, 0.05, 0.5)
       u.uInside.value = clamp((dolly - 0.80) / 0.2, 0, 1)
+      u.uAlpha.value = 1 - smoothstep(exit, 0.82, 1)
       u.uHole.value = exit > 0 ? hole : -1
       const s = (size / viewH) * grow
       u.uLetter.value.set(O.x * (size / viewH) * keep, O.y * (size / viewH) * keep, s)

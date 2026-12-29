@@ -101,7 +101,7 @@ if (abs(vLn.z) > 0.5) {
 /** The inside of the letter O: a tunnel of red glass with light streaming past. */
 export const tunnelFrag = /* glsl */ `
 varying vec2 vUv;
-uniform float uAspect, uPx, uTravel, uLight, uHole, uInside;
+uniform float uAspect, uPx, uTravel, uLight, uHole, uInside, uAlpha;
 uniform vec3 uLetter;   // centre of the O on screen, width of the logo
 ${COMMON}
 void main() {
@@ -130,5 +130,5 @@ void main() {
   col += vec3(1.0, 0.10, 0.12) * exp(-gap * 5.0) * 0.55 + vec3(1.0, 0.70, 0.68) * exp(-gap * 26.0) * 0.45 * step(0.0, uHole);
   float edge = max(uPx * 1.5, uHole * 0.02);
   float open = smoothstep(uHole - edge, uHole + edge, len);
-  gl_FragColor = vec4(col * uLight * mask, open);
+  gl_FragColor = vec4(col * uLight * mask, open * uAlpha);
 }`

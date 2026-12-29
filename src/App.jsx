@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
-import { ArrowRight, Pause, Play, RotateCcw } from 'lucide-react'
+import { Bell, Pause, Play, RotateCcw } from 'lucide-react'
 import { HERO, INTRO, motion, pointer, stage } from './stage.js'
 import Headline from './ui/Headline.jsx'
 import Logo from './ui/Logo.jsx'
@@ -80,9 +80,9 @@ export default function App() {
   }, [still, glossLoop])
 
   /**
-   * The opening, one continuous camera move in 2.6 seconds:
-   * light traces the logo, crystal fills with red, through the letter O, out of the eclipse,
-   * past the metal edge of the phone, back to the hero.
+   * The opening, one continuous camera move in 2.5 seconds:
+   * light traces the logo, crystal fills with red, through the letter O, whose rim tips over
+   * and becomes the orbit, past the metal edge of the phone, back to the hero.
    */
   const play = useCallback(() => {
     revealed.current = true
@@ -101,12 +101,12 @@ export default function App() {
       .to(stage, { dolly: 1, duration: 0.56, ease: 'power2.in' }, 0.84)
       .to(stage, { tunnel: 1, duration: 0.78, ease: 'sine.in' }, 0.86)
       .set(stage, { ringLight: 1, phone: 1 }, 1.1)
-      .to(stage, { exit: 1, duration: 0.46, ease: 'power1.in' }, 1.16)
+      .to(stage, { exit: 1, duration: 0.50, ease: 'sine.inOut' }, 1.14)
       // 4  Phone, 1.45-2.05
-      .to(stage, { waves: 1, duration: 0.7, ease: 'sine.out' }, 1.3)
+      .to(stage, { glow: 1, duration: 0.7, ease: 'sine.out' }, 1.3)
       .to(stage, { travel: 1, duration: 1.0, ease: 'power1.inOut' }, 1.2)
       .to(stage, { spin: 1, duration: 0.86, ease: 'power3.inOut' }, 1.34)
-      .to(stage, { ring: 1, duration: 0.62, ease: 'power3.out' }, 1.62)
+      .to(stage, { ring: 1, duration: 0.78, ease: 'power3.inOut' }, 1.5)
       .to(stage, { rush: 0, duration: 1.0, ease: 'power2.out' }, 1.6)
       .to(stage, { screen: 1, duration: 0.3, ease: 'power2.out' }, 1.76)
       .to(stage, { mark: 1, duration: 0.8, ease: 'none' }, 1.8)
@@ -119,6 +119,7 @@ export default function App() {
       .call(() => { seen.set(); setPlaying(false) }, null, 2.05)
     showLate(tl, 2.06)
     tl.call(glossLoop)
+    tl.timeScale(1.05)
   }, [glossLoop])
 
   /** Black. Only if the scene is not ready yet does a thread of light wait at the left edge. */
@@ -253,35 +254,33 @@ export default function App() {
       <div className="shade" aria-hidden="true" />
       <div ref={spark} className="spark" aria-hidden="true" />
 
-      <header className="top"><Logo ref={logo} className="logo" /></header>
+      <header className="top">
+        <Logo ref={logo} className="logo" />
+        <div data-late className="actions">
+          <button ref={cta} type="button" className="glass cta" onClick={() => setOpen(true)} aria-haspopup="dialog">
+            <Bell size={22} strokeWidth={1.9} aria-hidden="true" />
+            <span>Notify Me</span>
+          </button>
+        </div>
+      </header>
 
       <div className="copy">
         <Headline ref={headline} />
-        <div className="after">
-          <p data-late className="tagline">A New Era of Smartphones.</p>
-          <div data-late className="actions">
-            {!still && (
-              <>
-                {!lite && (
-                  <button type="button" className="round" onClick={opening} aria-label="Replay animation" title="Replay animation">
-                    <RotateCcw size={15} strokeWidth={2} aria-hidden="true" />
-                  </button>
-                )}
-                <button type="button" className="round" onClick={togglePause} aria-label={paused ? 'Resume motion' : 'Pause motion'} title={paused ? 'Resume motion' : 'Pause motion'}>
-                  {paused ? <Play size={14} strokeWidth={2} aria-hidden="true" /> : <Pause size={14} strokeWidth={2} aria-hidden="true" />}
-                </button>
-              </>
-            )}
-            <button ref={cta} type="button" className="glass cta" onClick={() => setOpen(true)} aria-haspopup="dialog">
-              <span>Notify Me</span>
-              <span className="arrow" aria-hidden="true">
-                <ArrowRight size={20} strokeWidth={2.25} />
-                <ArrowRight size={20} strokeWidth={2.25} />
-              </span>
-            </button>
-          </div>
-        </div>
+        <p data-late className="tagline">A New Era of Smartphones.</p>
       </div>
+
+      {!still && (
+        <div data-late className="glass controls" role="group" aria-label="Animation controls">
+          {!lite && (
+            <button type="button" className="round" onClick={opening} aria-label="Replay animation" title="Replay animation">
+              <RotateCcw size={18} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+          <button type="button" className="round" onClick={togglePause} aria-label={paused ? 'Resume motion' : 'Pause motion'} title={paused ? 'Resume motion' : 'Pause motion'}>
+            {paused ? <Play size={17} fill="currentColor" strokeWidth={1.5} aria-hidden="true" /> : <Pause size={17} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
+          </button>
+        </div>
+      )}
 
       {playing && <button type="button" className="skip" onClick={skip}>Skip intro</button>}
       {open && <NotifyModal onClose={closeModal} still={still} />}

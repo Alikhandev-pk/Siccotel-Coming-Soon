@@ -59,79 +59,96 @@ export const fullscreenVert = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.99999, 1.0); }`
 
-/** Flowing sheets of crimson glass, and a thin glass eclipse that bends them. */
+/** Black, with a soft pool of deep red behind the phone. */
 export const backdropFrag = /* glsl */ `
 varying vec2 vUv;
-uniform float uTime, uFlowTime, uAspect, uPx, uWaves, uRush, uRingLight, uBody, uPulse, uPortrait, uPhone, uTheta;
-uniform vec3 uRing;     // centre xy, radius
-uniform vec2 uCentre;   // phone centre
-uniform vec2 uMouse;
+uniform float uTime, uAspect, uGlow, uPulse, uPortrait;
+uniform vec2 uCentre, uMouse;
 ${COMMON}
-
-vec3 flow(vec2 p) {
-  p = vec2(0.955 * p.x + 0.296 * p.y, -0.296 * p.x + 0.955 * p.y);
-  p.x *= mix(1.0, 1.7, uPortrait);
-  float t = uFlowTime, through = 1.0, lamp = 0.35 + uMouse.x * 0.35;
-  // Three folds of the same length of glass, the nearest in focus.
-  vec3 c = sheet(p, through, vec4(-0.02, 0.120, 2.05, 0.9), t, 0.0025, lamp);
-  c += sheet(p, through, vec4(0.05, 0.150, 1.70, 2.6), t * 0.85, 0.005, lamp + 0.9) * 0.85;
-  c += sheet(p, through, vec4(-0.07, 0.190, 1.35, 4.9), t * 0.70, 0.016, lamp - 0.5) * 0.70;
-  return c;
-}
-
 void main() {
-  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
-  float R = uRing.z, t = uTime;
-  vec2 q = p - uRing.xy;
-  float len = length(q), ang = atan(q.x, q.y);
-  vec2 dir = q / max(len, 1e-4);
-  float r = len - R;
-  float a = max(R * mix(0.05, 0.026, uBody) * (1.0 + 0.30 * sin(ang * 2.0 + t * 0.4 + 0.8) * uBody), uPx * 2.2);
-  float x = r / a, edge = uPx / a;
-  float cover = smoothstep(1.0 + edge, 1.0 - edge, abs(x)) * uRingLight;
-
-  // Lamps on the ring: a key that leans towards the pointer, its faint opposite, and the
-  // travelling light, which the phone's frame picks up at the same angle.
-  float src = 0.95 + uMouse.x * 0.55 + 0.18 * sin(t * 0.21);
-  float key = pow(0.5 + 0.5 * cos(ang - src), 4.0) + 0.42 * pow(0.5 + 0.5 * cos(ang - src + 2.75), 7.0);
-  float behind = mod(uTheta - ang, 6.28318);
-  float comet = smoothstep(0.0, 0.45, behind) * exp(-behind * 1.9) * 1.7;
-  float lit = mix(1.0, key * 0.72 + comet * 1.10, uBody) * (1.0 + uPulse);
-
-  // Seen through the tube, the background is squeezed and flipped.
-  float cx = clamp(x, -0.999, 0.999);
-  vec2 look = p - dir * cx * a * 5.0 * step(0.001, cover);
-
-  // Darker towards the type and away from the phone.
-  vec2 g = (p - uCentre) * vec2(mix(0.66, 1.1, uPortrait), 1.0);
-  float focus = 0.10 + 1.15 * exp(-dot(g, g) * 4.6);
-  float type = mix(smoothstep(-0.42, -0.06, p.y), smoothstep(-0.30, 0.02, p.y), uPortrait);
-  vec3 col = flow(look) * focus * mix(0.16, 1.0, type) * uWaves * (1.15 + 0.65 * uRush + 0.4 * uPulse);
-
-  // The eclipsed disc sits in its own shade.
-  col *= 1.0 - 0.50 * uBody * uRingLight * smoothstep(a, -R * 0.35, r);
-
-  float d = max(abs(r) - a * 0.5, 0.0) / max(R, 0.05);
-  float glow = (r > 0.0 ? exp(-d * 13.0) * 0.30 + exp(-d * 3.6) * 0.085 : exp(-d * 22.0) * 0.26) * lit * uRingLight;
-  col += vec3(0.95, 0.0, 0.070) * glow * (1.0 - 0.7 * cover);
-  // Second surface, a hair inside the first.
-  col += vec3(0.9, 0.05, 0.09) * glint(r + a * 2.7, uPx * 0.9, uPx * 0.5) * lit * 0.32 * uBody * uRingLight;
-
-  if (cover > 0.001) {
-    float z = sqrt(1.0 - cx * cx);
-    float fres = 0.04 + 0.96 * pow(1.0 - z, 3.0);
-    float caustic = glint(cx - 0.42 - 0.16 * sin(ang * 2.0 - t * 0.5), 0.16, edge) + 0.55 * glint(cx + 0.55, 0.10, edge);
-    vec3 glass = col * 0.9 + vec3(0.030, 0.0, 0.003);
-    glass += vec3(0.95, 0.0, 0.075) * lit * (0.16 + caustic * 0.85 + fres * 0.65);
-    glass += vec3(1.0, 0.80, 0.78) * (glint(cx - 0.30, 0.10, edge) * pow(sat(key), 5.0) * 0.55 + caustic * pow(comet, 1.6) * 1.05);
-    glass += vec3(0.30, 0.27, 0.28) * fres * 0.10;
-    col = mix(col, glass, cover);
-  }
-
-  vec2 v = vUv - 0.5;
-  col *= 1.0 - dot(v, v) * 0.8;
-  col += (hash(gl_FragCoord.xy + fract(t) * 61.0) - 0.5) / 150.0;
+  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0) - uCentre - vec2(uMouse.x * -0.02, uMouse.y * 0.015);
+  p.x *= mix(1.0, 1.55, uPortrait);
+  float breathe = 1.0 + 0.10 * sin(uTime * 0.5);
+  float near = exp(-dot(p, p) * 9.0), wide = exp(-dot(p * vec2(0.62, 1.05), p * vec2(0.62, 1.05)) * 6.0);
+  vec3 col = (vec3(0.215, 0.0, 0.016) * near + vec3(0.070, 0.0, 0.006) * wide) * uGlow * breathe * (1.0 + 0.8 * uPulse);
+  // Dither: the glow is so dark that it would band without it.
+  col += (hash(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 160.0;
   gl_FragColor = vec4(max(col, vec3(FLOOR)), 1.0);
+}`
+
+export const orbitVert = /* glsl */ `
+attribute vec3 arc;
+varying vec3 vP, vN, vArc;
+uniform float uFlow;
+void main() {
+  // A slow swell travels round the loop.
+  vec3 q = position + normal * arc.z * 0.13 * sin(arc.x * 3.0 - uFlow * 0.55);
+  vec4 w = modelMatrix * vec4(q, 1.0);
+  vP = w.xyz;
+  vN = normalize(mat3(modelMatrix) * normal);
+  vArc = arc;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`
+
+/** Clear red glass: refracts the picture behind it, mirrors the studio, carries moving light. */
+export const orbitFrag = /* glsl */ `
+varying vec3 vP, vN, vArc;
+uniform sampler2D uScene;
+uniform vec2 uRes, uMouse;
+uniform float uTime, uFlow, uTheta, uLight, uPulse, uInner, uFace;
+${COMMON}
+// Three studio lamps: a long bar overhead, a tall window right, a strip left.
+float lamps(vec3 d, float soft) {
+  float mx = uMouse.x * 0.35, sway = 0.12 * sin(uTime * 0.31);
+  float s = softbox(d, vec3(-0.45 + mx + sway, 0.85, 0.30), vec2(0.55, 0.13), soft);
+  s += softbox(d, vec3(0.80 + mx - sway, 0.35, 0.35), vec2(0.16, 0.60), soft);
+  s += softbox(d, vec3(-0.92 + mx, 0.05, 0.30), vec2(0.10, 0.70), soft) * 0.8;
+  return s;
+}
+void main() {
+  vec3 V = normalize(cameraPosition - vP), N = normalize(vN) * (uInner > 0.5 ? -1.0 : 1.0);
+  float ndv = sat(dot(N, V)), rim = 1.0 - ndv, px = fwidth(rim);
+  float a = vArc.x;
+  float turn = cos(a) * cos(a);                        // 1 at the two ends
+  float front = 0.5 + 0.5 * sin(a);
+
+  // Light inside the glass: one red wave and, half a lap away, a silver one.
+  float r1 = mod(uTheta - a, 6.28318), r2 = mod(uTheta - a + 3.6, 6.28318);
+  float red = smoothstep(0.0, 0.45, r1) * exp(-r1 * 1.5) * 1.7;
+  float silver = smoothstep(0.0, 0.30, r2) * exp(-r2 * 2.6) * 1.8;
+  float light = mix(0.40 + 1.05 * turn + 0.20 * front, 1.15, uFace) * (0.62 + 0.95 * red) * (1.0 + uPulse);
+
+  // Folds in the wall, drawn out along the loop and slowly turning round its section.
+  float drift = a * 1.0 - uFlow * 0.30 + 0.8 * sin(a * 2.0 + uFlow * 0.25);
+  float fold = abs(sin(vArc.y * 0.5 + drift * 0.5)), fold2 = abs(sin(vArc.y * 0.5 - drift * 0.8 + 1.1));
+  float line = glint(fold, 0.035, fwidth(fold)) + 0.7 * glint(fold2, 0.022, fwidth(fold2));
+  float sheen = exp(-fold * 3.6);
+
+  vec3 R = reflect(-V, N), T = refract(-V, N, 0.67);
+  float mirror = lamps(R, 0.03), within = lamps(reflect(T, -N), 0.10);
+
+  // Distance to the silhouette in pixels, so the outline is one clean line at any thickness.
+  float e = ndv * ndv, off = e / max(fwidth(e), 0.012), wide = uRes.y / 620.0;
+  float outline = exp(-off * off / (wide * wide * 1.6));
+
+  vec3 glow = vec3(1.0, 0.0, 0.055) * light * (pow(rim, 4.0) * 0.60 + sheen * 0.36 * (0.3 + 0.7 * turn) + 0.030 + 0.050 * turn);
+  // Polished outline, and the inner wall a little inside it.
+  glow += mix(vec3(1.0, 0.06, 0.10), vec3(1.0, 0.72, 0.72), sat(0.25 + 0.5 * turn * red + silver)) * light * (outline * 0.80 + glint(rim - 0.56, 0.030, px) * 0.42);
+  glow += mix(vec3(1.0, 0.10, 0.14), vec3(1.0, 0.85, 0.85), sat(silver)) * line * light * 0.40;
+  glow += vec3(1.0, 0.93, 0.93) * (mirror * (0.14 + 1.30 * turn) + within * 0.75 * turn) * (0.75 + 0.85 * silver);
+  glow += vec3(1.0, 0.84, 0.84) * silver * (pow(rim, 3.0) * 0.45 + sheen * 0.22);
+
+  if (uInner > 0.5) {
+    gl_FragColor = vec4(glow * 0.30 * uLight, 1.0);
+    return;
+  }
+  // What lies behind, bent by the section and only lightly stained.
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec2 bend = -N.xy * pow(rim, 1.5) * vec2(uRes.y / uRes.x, 1.0) * 0.060;
+  vec3 seen = texture2D(uScene, clamp(uv + bend, 0.001, 0.999)).rgb;
+  vec3 col = seen * vec3(0.96, 0.58, 0.60);
+  col *= 1.0 - 0.40 * smoothstep(0.45, 0.85, rim) * smoothstep(0.0, 4.0, off); // denser where the wall is seen edge-on
+  gl_FragColor = vec4(mix(texture2D(uScene, uv).rgb, col + glow, uLight), 1.0);
 }`
 
 export const phoneVert = /* glsl */ `
@@ -180,7 +197,7 @@ roughnessFactor = mix(roughnessFactor + 0.05 * grain(), 0.12, chamfer());`,
   float edge = chamfer();
   // Lamps stand close to the phone, so their light falls off along its length.
   float fall = exp(-pow((vLp.y - 0.75) / 0.85, 2.0)) + 0.45 * exp(-pow((vLp.y + 1.25) / 0.40, 2.0));
-  outgoingLight *= mix(0.12 + 1.20 * fall, 0.75 + 1.25 * fall, edge);
+  outgoingLight *= mix(0.16 + 1.30 * fall, 1.25 + 1.70 * fall, edge);
   outgoingLight += vec3(1.0, 0.0, 0.05) * (0.006 + 0.42 * comet) * mix(0.45 + 0.55 * rear, 1.0, edge);
   outgoingLight += vec3(1.0, 0.55, 0.52) * edge * pow(comet, 1.5) * 0.9;
   // Antenna breaks across the band.
@@ -199,7 +216,7 @@ uniform float uRadius, uBezel, uOn, uMarkOpen, uMarkFill, uMarkShine;
 uniform sampler2D uLogoField;
 uniform mat3 uFrame;
 uniform vec2 uOrigin;
-uniform float uTheta;
+uniform float uTheta, uGlow;
 
 float logoSd(vec2 q) {
   vec2 c = clamp(q, -uLogoExtent * 0.995, uLogoExtent * 0.995);
@@ -219,7 +236,7 @@ vec3 wallpaper(vec2 p) {
   c += sheet(q, through, vec4(0.66, 0.46, 1.15, 3.5), t * 0.9, 0.012, lamp + 0.5);
   c += sheet(q, through, vec4(-0.20, 0.55, 0.90, 5.2), t * 0.7, 0.060, lamp - 0.4) * 0.60;
   float centre = exp(-(p.x * p.x * 0.55 + p.y * p.y * 3.2));
-  return c * 1.75 * (1.0 - 0.84 * centre) * (1.0 + uPulse) + vec3(0.010, 0.0, 0.001);
+  return c * 2.7 * (1.0 - 0.86 * centre) * (1.0 + uPulse) + vec3(0.010, 0.0, 0.001);
 }
 
 // The headline's liquid mask: one curved wave that travels through the word, narrow at its
@@ -274,7 +291,10 @@ void main() {
   float at = atan(vP.x - uOrigin.x, vP.y - uOrigin.y), behind = mod(uTheta - at, 6.28318);
   float comet = smoothstep(0.0, 0.15, behind) * exp(-behind * 2.6);
   col += vec3(0.88, 0.89, 0.93) * glint(outer + 0.009, 0.0045, fwidth(outer)) * (0.10 + 0.40 * gauss(p.x + 0.72, 0.30) * smoothstep(-0.6, 1.4, p.y));
-  col += RED * roll * (0.05 + 0.55 * comet);
+  col += RED * roll * (0.08 + 0.60 * comet);
+  // The front of the orbit throws a little red on the glass it crosses.
+  float cross_ = p.y + 0.98 - p.x * 0.42;
+  col += RED * exp(-cross_ * cross_ * 9.0) * 0.055 * uGlow;
   col *= mix(0.0, 1.0, uLit);
   gl_FragColor = vec4(col, 1.0);
 }`
