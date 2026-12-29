@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { contours } from './logoGeometry.js'
+import { contours } from './logoContours.js'
 import { LOGO_H, LOGO_PATH, LOGO_W } from '../logo.js'
 
 const W = 896
