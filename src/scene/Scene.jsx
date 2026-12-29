@@ -17,6 +17,11 @@ const logMix = (a, b, k) => Math.exp(mix(Math.log(a), Math.log(b), k))
 /** Settles the rig, then draws phone and stone, backdrop and, during the opening, what covers them. */
 function Director({ still, first, onReady }) {
   const { gl, scene, camera, size, invalidate } = useThree()
+  // Measured, so the phone can never run into the header or the headline.
+  const place = useMemo(() => {
+    const edge = (s, side) => document.querySelector(s).getBoundingClientRect()[side] / size.height
+    return layout(size.width, size.height, { top: edge('.top', 'bottom'), bottom: edge('.headline', 'top') })
+  }, [size.width, size.height])
   const frames = useRef(0)
   const perf = useRef({ sum: 0, n: 0 })
   const compiled = useRef(false)
@@ -69,7 +74,7 @@ function Director({ still, first, onReady }) {
     r.mouse.lerp(pointer, 1 - Math.exp(-Math.min(delta, 0.05) * 5))
     const { t, mouse } = r
     const { width, height } = size
-    const l = layout(width, height)
+    const l = place
     const viewH = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
     r.phone.x = l.x * viewH
     r.phone.y = l.y * viewH

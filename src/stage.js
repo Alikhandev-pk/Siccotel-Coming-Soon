@@ -36,10 +36,17 @@ export const introLogoWidth = (w = innerWidth, h = innerHeight) => Math.min(w * 
 
 /**
  * Composition, in units of viewport height with the origin at the centre: the middle of the
- * phone and its height. The stone is sized from the phone.
+ * phone and its height. The stone is sized from the phone. In portrait both are fitted into
+ * the free band between header and headline, given as fractions of the height from the top.
  */
-export function layout(w, h) {
+const WITH_STONE = 1.29 // height of phone and stone together, in phone heights
+export function layout(w, h, band) {
   const a = w / h
-  if (isPortrait(w, h)) return { x: 0, y: 0.152, height: Math.min(0.405, a * 0.88) }
+  if (isPortrait(w, h)) {
+    const gap = 0.024, free = band.bottom - band.top - gap * 2
+    const height = Math.max(0.2, Math.min(0.43, a * 0.88, free / WITH_STONE))
+    const top = band.top + gap + Math.max(0, free - height * WITH_STONE) / 2
+    return { x: 0, y: 0.5 - top - height / 2, height }
+  }
   return { x: 0, y: 0.172, height: 0.525 }
 }
