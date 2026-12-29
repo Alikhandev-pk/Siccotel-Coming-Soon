@@ -1,4 +1,4 @@
-const COMMON = /* glsl */ `
+export const COMMON = /* glsl */ `
 precision highp float;
 const vec3 RED = vec3(1.0, 0.0, 0.082);
 const float FLOOR = 0.0118;   // #030303

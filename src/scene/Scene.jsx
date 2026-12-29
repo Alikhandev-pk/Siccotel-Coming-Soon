@@ -1,22 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { introLogoWidth, isPortrait, layout, motion, pointer, stage } from '../stage.js'
+import { isPortrait, layout, motion, pointer, stage } from '../stage.js'
+import { createIntro } from './intro.js'
 import { createLogoField } from './logoField.js'
 import Phone from './Phone.jsx'
 import { backdropFrag, fullscreenVert } from './shaders.js'
+import { bakeStudio } from './studio.js'
 
 const STILL_TIME = 7.2 // composed moment, used when motion is reduced
 const CAM_Z = 10
 const mix = THREE.MathUtils.lerp
+const FAR_END = 0.012, PASSED = 1.25 // radius of the tunnel's end: a point, then wider than the screen
+const logMix = (a, b, k) => Math.exp(mix(Math.log(a), Math.log(b), k))
 
 /** Settles the rig, draws the phone, then the backdrop around it. */
-function Director({ still, onReady }) {
+function Director({ still, first, onReady }) {
   const { gl, scene, camera, size, invalidate } = useThree()
   const frames = useRef(0)
   const perf = useRef({ sum: 0, n: 0 })
   const compiled = useRef(false)
   const field = useMemo(createLogoField, [])
+  const env = useMemo(() => bakeStudio(gl), [gl])
+  const intro = useMemo(() => createIntro(field, env.texture), [field, env])
+  useEffect(() => () => { intro.dispose(); env.dispose() }, [intro, env])
   const rig = useRef({
     t: STILL_TIME, flow: STILL_TIME, theta: 0, turn: 1.25, markFrom: 0, px: 0.005, still,
     mouse: new THREE.Vector2(), phone: { x: 0, y: 0, height: 1 },
@@ -40,13 +47,17 @@ function Director({ still, onReady }) {
   // Compile off the main thread so the page stays responsive while the scene loads.
   useEffect(() => {
     let live = true
-    Promise.allSettled([gl.compileAsync(fx.back, fx.cam), gl.compileAsync(scene, camera)]).then(() => {
+    let later
+    const opening = () => [gl.compileAsync(intro.behind, camera), gl.compileAsync(intro.front, camera)]
+    Promise.allSettled([gl.compileAsync(fx.back, fx.cam), gl.compileAsync(scene, camera), ...(first ? opening() : [])]).then(() => {
       if (!live) return
       compiled.current = true
       invalidate(3)
+      // Without an opening to play, prepare it quietly for the replay button.
+      if (!first && !still) later = setTimeout(opening, 1500)
     })
-    return () => { live = false }
-  }, [gl, fx, scene, camera, invalidate])
+    return () => { live = false; clearTimeout(later) }
+  }, [gl, fx, scene, camera, intro, first, still, invalidate])
 
   // Priority -1: the rig settles before the phone reads it.
   useFrame((_, delta) => {
@@ -67,15 +78,18 @@ function Director({ still, onReady }) {
     r.phone.y = l.y * viewH
     r.phone.height = l.height * viewH
 
-    // The ring is born inside the letter O of the centred logo.
-    const logo = introLogoWidth() / height
+    // The end of the glass tunnel is the eclipse: it grows until the camera has passed through,
+    // then returns to its place behind the phone as the camera pulls back.
     const k = stage.ring
+    const radius = k > 0 ? logMix(PASSED, l.ringR, k) : logMix(FAR_END, PASSED, stage.exit)
     const u = fx.u
     u.uRing.value.set(
-      mix(logo * 0.3725, l.x - mouse.x * 0.008, k),
-      mix(logo * 0.0255, l.ringY + mouse.y * 0.008, k),
-      mix(logo * 0.095, l.ringR, k),
+      (l.x - mouse.x * 0.008) * k,
+      (l.ringY + mouse.y * 0.008) * k,
+      radius,
     )
+    if (intro.active() || frames.current < 2)
+      intro.update({ width, height, viewH, camZ: CAM_Z, dpr: gl.getPixelRatio(), hole: radius, mouse, warm: frames.current < 2 })
     u.uBody.value = k
     u.uRingLight.value = stage.ringLight
     u.uCentre.value.set(l.x, l.y)
@@ -110,15 +124,23 @@ function Director({ still, onReady }) {
     // Phone first: the backdrop then skips every pixel the phone covers.
     gl.autoClear = false
     gl.clear()
-    gl.render(scene, camera)
-    gl.render(fx.back, fx.cam)
+    const warm = frames.current < 2 // drawn once, unseen, so nothing uploads mid-shot
+    if (warm || !intro.covers()) {
+      gl.render(scene, camera)
+      gl.render(fx.back, fx.cam)
+    }
+    if ((warm && first) || intro.active()) {
+      gl.clearDepth()
+      gl.render(intro.behind, camera)
+      gl.render(intro.front, camera)
+    }
     if (++frames.current === 2) onReady()
   }, 1)
 
-  return <Phone rig={rig} field={field} />
+  return <Phone rig={rig} field={field} env={env.texture} />
 }
 
-export default function Scene({ still, onReady, onLost }) {
+export default function Scene({ still, first, onReady, onLost }) {
   const [dpr] = useState(() => {
     const coarse = window.matchMedia('(pointer: coarse)').matches
     return Math.min(window.devicePixelRatio || 1, coarse ? 1.6 : 1.75)
@@ -128,7 +150,7 @@ export default function Scene({ still, onReady, onLost }) {
       aria-hidden="true"
       dpr={dpr}
       frameloop={still ? 'demand' : 'always'}
-      camera={{ fov: 26, position: [0, 0, CAM_Z], near: 0.5, far: 40 }}
+      camera={{ fov: 26, position: [0, 0, CAM_Z], near: 0.08, far: 40 }}
       gl={{ antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
         gl.setClearColor('#030303')
@@ -136,7 +158,7 @@ export default function Scene({ still, onReady, onLost }) {
       }}
       style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
     >
-      <Director still={still} onReady={onReady} />
+      <Director still={still} first={first} onReady={onReady} />
     </Canvas>
   )
 }

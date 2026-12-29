@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { stage } from '../stage.js'
 import { PHONE, faceGeometry, frameGeometry } from './phoneGeometry.js'
 import { faceFrag, metalPatch, phoneVert } from './shaders.js'
-import { bakeStudio } from './studio.js'
 
 const DEG = Math.PI / 180
 const REST = { x: -4 * DEG, y: -22 * DEG, z: -10 * DEG }
 const MARK_EVERY = 6 // seconds between plays of the on-screen logo
-const { clamp, lerp } = THREE.MathUtils
+const { clamp } = THREE.MathUtils
+const EDGE = new THREE.Vector3(PHONE.w / 2, 0.62, 0) // where the opening close-up looks: just above the volume key
+const at = new THREE.Vector3()
 
 /** Graphite titanium: a physical metal lit by the baked studio, plus the ring's light. */
 function titanium(shared, envMap, color, roughness) {
@@ -25,26 +26,23 @@ function titanium(shared, envMap, color, roughness) {
   return m
 }
 
-export default function Phone({ rig, field }) {
+export default function Phone({ rig, field, env }) {
   const root = useRef()
-  const gl = useThree((s) => s.gl)
 
   const parts = useMemo(() => {
     const shared = {
       uMouse: { value: new THREE.Vector2() }, uTime: { value: 0 }, uLit: { value: 0 }, uTheta: { value: 0 },
       uPulse: { value: 0 }, uSweep: { value: 0 }, uOrigin: { value: new THREE.Vector2() },
     }
-    const env = bakeStudio(gl)
     return {
       shared,
-      env,
       frame: frameGeometry(PHONE),
       front: faceGeometry(PHONE),
       power: new RoundedBoxGeometry(0.036, 0.27, 0.052, 5, 0.013),
       volume: new RoundedBoxGeometry(0.036, 0.50, 0.052, 5, 0.013),
       slotS: new RoundedBoxGeometry(0.006, 0.288, 0.068, 3, 0.003),
       slotL: new RoundedBoxGeometry(0.006, 0.518, 0.068, 3, 0.003),
-      metal: titanium(shared, env.texture, '#77777e', 0.24),
+      metal: titanium(shared, env, '#77777e', 0.24),
       slot: new THREE.MeshBasicMaterial({ color: '#010101', toneMapped: false }),
       face: new THREE.ShaderMaterial({
         vertexShader: phoneVert,
@@ -59,7 +57,7 @@ export default function Phone({ rig, field }) {
         },
       }),
     }
-  }, [field, gl])
+  }, [field, env])
   useEffect(() => () => Object.values(parts).forEach((p) => p.dispose?.()), [parts])
 
   useFrame(() => {
@@ -71,15 +69,17 @@ export default function Phone({ rig, field }) {
     const s = phone.height / PHONE.h
     const near = 1 - spin
 
-    // The camera starts close to the frame and pulls back. At rest the phone floats 5px,
-    // turns about a degree, and leans a few degrees towards the pointer.
+    // The opening starts as a close-up of the metal edge and pulls back from there. At rest the
+    // phone floats 5px, turns about a degree, and leans a few degrees towards the pointer.
     g.scale.setScalar(s)
-    g.position.set(phone.x - near * 0.35, phone.y + Math.sin(t * 1.05) * 5 * px * live - near * 0.55, near * 4.6)
     g.rotation.set(
-      REST.x + mouse.y * 4.5 * DEG + Math.sin(t * 0.8) * 0.6 * DEG * live + near * 0.30,
-      REST.y + mouse.x * 8 * DEG + Math.sin(t * 0.62 + 1) * 1.3 * DEG * live - near * 0.75,
-      REST.z + Math.sin(t * 0.5 + 2) * 0.5 * DEG * live - near * 0.22,
+      REST.x + mouse.y * 4.5 * DEG + Math.sin(t * 0.8) * 0.6 * DEG * live + near * 6 * DEG,
+      REST.y + mouse.x * 8 * DEG + Math.sin(t * 0.62 + 1) * 1.3 * DEG * live - near * 40 * DEG,
+      REST.z + Math.sin(t * 0.5 + 2) * 0.5 * DEG * live - near * 24 * DEG,
     )
+    at.copy(EDGE).multiplyScalar(-s * near).applyEuler(g.rotation)
+    const pull = 10 * (1 - Math.exp(-near * 1.62)) // distance falls evenly in log scale, like a zoom
+    g.position.set(phone.x * spin + at.x, (phone.y + Math.sin(t * 1.05) * 5 * px) * spin + at.y, pull + at.z)
     g.updateMatrixWorld()
 
     const u = parts.shared
@@ -102,10 +102,10 @@ export default function Phone({ rig, field }) {
       f.uMarkShine.value = clamp((mark - 0.55) / 0.45, 0, 1)
     } else {
       const k = still ? 0 : (t - rig.current.markFrom) % MARK_EVERY
-      const at = k - (MARK_EVERY - 1.9)
-      f.uMarkOpen.value = clamp(at / 0.55, 0, 1)
-      f.uMarkFill.value = clamp((at - 0.40) / 0.7, 0, 1)
-      f.uMarkShine.value = clamp((at - 0.7) / 1.2, 0, 1)
+      const since = k - (MARK_EVERY - 1.9)
+      f.uMarkOpen.value = clamp(since / 0.55, 0, 1)
+      f.uMarkFill.value = clamp((since - 0.40) / 0.7, 0, 1)
+      f.uMarkShine.value = clamp((since - 0.7) / 1.2, 0, 1)
     }
   })
 

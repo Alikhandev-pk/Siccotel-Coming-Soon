@@ -44,7 +44,7 @@ function edt(grid, w, h) {
 
 /** Replaces values near the outline with exact distances to the vector, so it stays smooth when magnified. */
 function refineEdge(field, H, inner) {
-  const R = 7
+  const R = 10
   const near = new Float32Array(W * H).fill(INF)
   for (const shape of contours()) {
     const pts = shape.getPoints(14).map((p) => [p.x * inner + W / 2, H / 2 - p.y * inner])

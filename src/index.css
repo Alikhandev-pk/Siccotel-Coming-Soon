@@ -60,12 +60,13 @@
     -webkit-mask-image: linear-gradient(105deg, #000 calc(var(--lit) - 12%), transparent var(--lit));
     mask-image: linear-gradient(105deg, #000 calc(var(--lit) - 12%), transparent var(--lit));
   }
-  /* First light: a blade of red that crosses the screen once. */
-  .sweep {
-    position: absolute; z-index: 11; top: 50%; left: 0; width: 100%; height: 46svh; translate: 0 -50%; visibility: hidden; pointer-events: none;
+  /* Waits at the left edge while the scene loads; the opening's own light takes over from it. */
+  .spark {
+    position: absolute; z-index: 11; top: 50%; left: 0; width: 16vw; height: 1.5rem; translate: 0 -50%; opacity: 0; pointer-events: none;
+    transform-origin: 0 50%;
     background:
-      radial-gradient(50% 0.8% at 50% 50%, #ffe3e0, rgb(255 0 21 / 0.95) 45%, transparent),
-      radial-gradient(42% 46% at 50% 50%, rgb(255 0 21 / 0.26), transparent 72%);
+      linear-gradient(90deg, transparent, #ff0015 70%, #ffd9d6 96%, transparent) center / 100% 1.5px no-repeat,
+      radial-gradient(50% 50% at 82% 50%, rgb(255 0 21 / 0.28), transparent);
   }
 
   .copy { position: relative; z-index: 10; container-type: inline-size; }

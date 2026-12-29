@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ArrowRight, Pause, Play, RotateCcw } from 'lucide-react'
-import { HERO, INTRO, introLogoWidth, motion, pointer, stage } from './stage.js'
+import { HERO, INTRO, motion, pointer, stage } from './stage.js'
 import Headline from './ui/Headline.jsx'
 import Logo from './ui/Logo.jsx'
 import NotifyModal from './ui/NotifyModal.jsx'
@@ -42,13 +42,12 @@ export default function App() {
 
   const canvas = useRef()
   const logo = useRef()
-  const sweep = useRef()
+  const spark = useRef()
   const cta = useRef()
   const gloss = useRef() // the header logo's occasional reflection
   const headline = useRef()
   const timeline = useRef()
   const revealed = useRef(false) // the main timeline has started, or the page is at rest
-  const opened = useRef(false) // the logo is lit and waiting for the scene
   const sceneReady = useRef(false)
 
   useLiquidGlass(cta, { radius: 999, rim: 20, strength: 58, blur: 1.6 })
@@ -68,12 +67,6 @@ export default function App() {
   }, [])
   useEffect(() => () => gloss.current?.kill(), [])
 
-  const centred = () => {
-    gsap.set(logo.current, { x: 0, y: 0, scale: 1 })
-    const b = logo.current.getBoundingClientRect()
-    return { x: innerWidth / 2 - b.left - b.width / 2, y: innerHeight / 2 - b.top - b.height / 2, scale: introLogoWidth() / b.width }
-  }
-
   const revealCopy = useCallback(() => {
     if (revealed.current) return
     revealed.current = true
@@ -86,61 +79,68 @@ export default function App() {
     showLate(gsap.timeline(), 0.3).call(glossLoop)
   }, [still, glossLoop])
 
-  /** Everything after the logo is lit. Times are seconds since the first light. */
-  const main = useCallback(() => {
-    if (revealed.current) return
+  /**
+   * The opening, one continuous camera move in 2.6 seconds:
+   * light traces the logo, crystal fills with red, through the letter O, out of the eclipse,
+   * past the metal edge of the phone, back to the hero.
+   */
+  const play = useCallback(() => {
     revealed.current = true
-    gsap.killTweensOf('[data-gloss]')
+    timeline.current?.kill()
     gsap.set(canvas.current, { opacity: 1 })
-    const at = (t) => t - 0.3
     const tl = gsap.timeline()
     timeline.current = tl
-    tl // 0.30-0.70  gloss crosses the logo, a ring of liquid glass leaves the letter O
-      .fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.42, ease: 'power2.inOut' }, at(0.3))
-      .to(stage, { ringLight: 1, duration: 0.12, ease: 'power2.out' }, at(0.3))
-      .to(stage, { ring: 1, duration: 0.6, ease: 'expo.inOut' }, at(0.3))
-      // 0.60-1.20  logo to its place, phone out of the dark as the camera pulls back
-      .to(logo.current, { x: 0, y: 0, scale: 1, duration: 0.5, ease: 'expo.inOut' }, at(0.52))
-      .to(stage, { waves: 1, duration: 0.7, ease: 'power2.out' }, at(0.62))
-      .to(stage, { rush: 0, duration: 1.5, ease: 'power2.out' }, at(0.75))
-      .to(stage, { phone: 1, duration: 0.5, ease: 'power2.out' }, at(0.6))
-      .to(stage, { spin: 1, duration: 0.95, ease: 'power3.out' }, at(0.6))
-      // 1.00-1.50  one lap of red light around frame and eclipse, the display wakes
-      .to(stage, { travel: 1, duration: 0.95, ease: 'power2.inOut' }, at(0.7))
-      .to(stage, { screen: 1, duration: 0.35, ease: 'power2.out' }, at(1.0))
-      .to(stage, { mark: 1, duration: 0.85, ease: 'none' }, at(1.15))
-      .set(stage, { mark: -1 }, at(2.05))
-      // 1.30-2.10  kinetic headline
-      .call(() => headline.current.play(), null, at(1.27))
-      .call(() => { seen.set(); setPlaying(false) }, null, at(1.75))
-    showLate(tl, at(1.8))
+    tl.to(spark.current, { opacity: 0, duration: 0.15, ease: 'power1.in' }, 0)
+      // 1  Darkness, 0.00-0.35
+      .to(stage, { trace: 1, duration: 0.52, ease: 'sine.inOut' }, 0)
+      // 2  Liquid glass, 0.35-0.90
+      .to(stage, { glass: 1, duration: 0.34, ease: 'sine.out' }, 0.2)
+      .to(stage, { liquid: 1, duration: 0.5, ease: 'sine.inOut' }, 0.38)
+      .to(stage, { shine: 1, duration: 0.4, ease: 'sine.inOut' }, 0.66)
+      // 3  Through the O, 0.90-1.45
+      .to(stage, { dolly: 1, duration: 0.56, ease: 'power2.in' }, 0.84)
+      .to(stage, { tunnel: 1, duration: 0.78, ease: 'sine.in' }, 0.86)
+      .set(stage, { ringLight: 1, phone: 1 }, 1.1)
+      .to(stage, { exit: 1, duration: 0.46, ease: 'power1.in' }, 1.16)
+      // 4  Phone, 1.45-2.05
+      .to(stage, { waves: 1, duration: 0.7, ease: 'sine.out' }, 1.3)
+      .to(stage, { travel: 1, duration: 1.0, ease: 'power1.inOut' }, 1.2)
+      .to(stage, { spin: 1, duration: 0.86, ease: 'power3.inOut' }, 1.34)
+      .to(stage, { ring: 1, duration: 0.62, ease: 'power3.out' }, 1.62)
+      .to(stage, { rush: 0, duration: 1.0, ease: 'power2.out' }, 1.6)
+      .to(stage, { screen: 1, duration: 0.3, ease: 'power2.out' }, 1.76)
+      .to(stage, { mark: 1, duration: 0.8, ease: 'none' }, 1.8)
+      .set(stage, { mark: -1 }, 2.62)
+      .to('.shade', { opacity: 1, duration: 0.5, ease: 'sine.inOut' }, 1.5)
+      // 5  Website, 1.90-2.60
+      .to(logo.current, { '--lit': '130%', duration: 0.4, ease: 'sine.inOut' }, 1.88)
+      .fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.5, ease: 'sine.inOut' }, 1.96)
+      .call(() => headline.current.play(), null, 1.74)
+      .call(() => { seen.set(); setPlaying(false) }, null, 2.05)
+    showLate(tl, 2.06)
     tl.call(glossLoop)
   }, [glossLoop])
 
-  /** 0-0.30  a sharp red light crosses the screen and leaves the logo lit. Needs no WebGL. */
+  /** Black. Only if the scene is not ready yet does a thread of light wait at the left edge. */
   const opening = useCallback(() => {
     timeline.current?.kill()
     gloss.current?.kill()
     revealed.current = false
-    opened.current = false
     motion.paused = false
     setPaused(false)
     setPlaying(true)
     Object.assign(stage, INTRO)
     hideCopy()
+    gsap.set('[data-gloss]', { attr: { x: 4200 } })
+    gsap.set(logo.current, { '--lit': '0%' })
     gsap.set(canvas.current, { opacity: 0 })
-    gsap.set(logo.current, { ...centred(), autoAlpha: 1, '--lit': '0%' })
+    gsap.set(spark.current, { opacity: 0 })
+    gsap.set('.shade', { opacity: 0 })
+    if (sceneReady.current) return play()
     timeline.current = gsap.timeline()
-      .fromTo(sweep.current, { xPercent: -72, autoAlpha: 1 }, { xPercent: 100, duration: 0.36, ease: 'sine.inOut' }, 0)
-      .to(logo.current, { '--lit': '130%', duration: 0.24, ease: 'none' }, 0.03)
-      .set(sweep.current, { autoAlpha: 0 })
-      .call(() => {
-        opened.current = true
-        if (sceneReady.current) return main()
-        // Scene still loading: keep light moving over the logo rather than show nothing.
-        gsap.fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.9, repeat: -1, repeatDelay: 0.25, ease: 'power1.inOut' })
-      }, null, 0.3)
-  }, [main])
+      .set(spark.current, { opacity: 1 })
+      .fromTo(spark.current, { scaleX: 0 }, { scaleX: 1, duration: 2.6, ease: 'power2.out' })
+  }, [play])
 
   // Opening state is set before first paint, so nothing flashes.
   useLayoutEffect(() => {
@@ -154,16 +154,16 @@ export default function App() {
     setPlaying(false)
     revealed.current = true
     timeline.current?.kill()
-    gsap.killTweensOf('[data-gloss]')
     gsap.set('[data-gloss]', { attr: { x: 4200 } })
-    gsap.set(sweep.current, { autoAlpha: 0 })
+    gsap.set(spark.current, { opacity: 0 })
     const tl = gsap.timeline()
     timeline.current = tl
+    gsap.set('.shade', { opacity: 1 })
     // Dip to black and resolve on the finished page: no fast-forward flicker.
-    tl.to([canvas.current, logo.current], { opacity: 0, duration: 0.12, ease: 'power1.in' })
+    tl.to(canvas.current, { opacity: 0, duration: 0.12, ease: 'power1.in' })
       .call(() => {
         Object.assign(stage, HERO)
-        gsap.set(logo.current, { x: 0, y: 0, scale: 1, autoAlpha: 1, '--lit': '130%' })
+        gsap.to(logo.current, { '--lit': '130%', duration: 0.35, ease: 'sine.inOut' })
         headline.current.play()
       })
       .to(canvas.current, { opacity: 1, duration: 0.45, ease: 'power2.out' }, 0.13)
@@ -172,16 +172,17 @@ export default function App() {
 
   const onReady = useCallback(() => {
     sceneReady.current = true
-    if (opened.current && !revealed.current) return main()
+    if (first && !revealed.current) return play()
     if (!first) gsap.to(canvas.current, { opacity: 1, duration: still ? 0 : 0.7, ease: 'power2.out' })
-  }, [first, still, main])
+  }, [first, still, play])
 
   // Only the intro waits for 3D. Otherwise the copy shows at once and the scene fades in behind it.
   useEffect(() => {
     if (lite) {
-      gsap.killTweensOf('[data-gloss]')
-      gsap.set(canvas.current, { opacity: 1 })
-      gsap.set(logo.current, { x: 0, y: 0, scale: 1, autoAlpha: 1 })
+      timeline.current?.kill()
+      gsap.set([canvas.current, '.shade'], { opacity: 1 })
+      gsap.set(spark.current, { opacity: 0 })
+      gsap.set(logo.current, { '--lit': '130%' })
       setPlaying(false)
     }
     if (lite || !first) return revealCopy()
@@ -244,13 +245,13 @@ export default function App() {
           </picture>
         ) : (
           <Suspense fallback={null}>
-            <Scene still={still} onReady={onReady} onLost={() => setLite(true)} />
+            <Scene still={still} first={first} onReady={onReady} onLost={() => setLite(true)} />
           </Suspense>
         )}
       </div>
 
       <div className="shade" aria-hidden="true" />
-      <div ref={sweep} className="sweep" aria-hidden="true" />
+      <div ref={spark} className="spark" aria-hidden="true" />
 
       <header className="top"><Logo ref={logo} className="logo" /></header>
 
