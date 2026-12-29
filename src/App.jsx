@@ -1,16 +1,14 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
-import { Bell, RotateCcw } from 'lucide-react'
-import { HERO, INTRO, introLogoWidth, pointer, stage } from './stage.js'
+import { ArrowRight, Pause, Play, RotateCcw } from 'lucide-react'
+import { HERO, INTRO, introLogoWidth, motion, pointer, stage } from './stage.js'
+import Headline from './ui/Headline.jsx'
 import Logo from './ui/Logo.jsx'
 import NotifyModal from './ui/NotifyModal.jsx'
 import useLiquidGlass from './ui/useLiquidGlass.js'
 
-const Scene = lazy(() => import('./scene/Scene.jsx'))
-
-const HEADLINE = ['WE’RE', 'LAUNCHING', 'SOON']
 const SEEN = 'hiqo-intro'
-const SCENE_TIMEOUT = 8000 // a first-ever visit compiles shaders; past this, show the page without the intro
+const SCENE_TIMEOUT = 7000 // a first-ever visit compiles shaders; past this, show the page without the intro
 
 const seen = {
   get: () => { try { return sessionStorage.getItem(SEEN) === '1' } catch { return false } },
@@ -28,117 +26,162 @@ function detectLite() {
   }
 }
 
+const LITE = detectLite()
+// Requested as soon as this file runs, not after the first render.
+const sceneModule = LITE ? null : import('./scene/Scene.jsx')
+const Scene = lazy(() => sceneModule)
+
 export default function App() {
   const [still] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [lite, setLite] = useState(detectLite)
+  const [lite, setLite] = useState(LITE)
   const [first] = useState(() => !still && !lite && !seen.get())
   const [playing, setPlaying] = useState(first)
   const [open, setOpen] = useState(false)
+  const [paused, setPaused] = useState(false)
 
   const canvas = useRef()
   const logo = useRef()
+  const sweep = useRef()
   const cta = useRef()
+  const headline = useRef()
   const timeline = useRef()
-  const revealed = useRef(false) // copy is on screen, or on its way
+  const revealed = useRef(false) // the main timeline has started, or the page is at rest
+  const opened = useRef(false) // the logo is lit and waiting for the scene
+  const sceneReady = useRef(false)
 
   useLiquidGlass(cta, { radius: 999, rim: 22, strength: 54, blur: 2.5 })
 
   const hideCopy = () => {
-    gsap.set('[data-line]', { '--reveal': '0%', yPercent: 34 })
-    gsap.set('[data-late]', { y: 16, autoAlpha: 0 })
+    headline.current.hide()
+    gsap.set('[data-late]', { y: 12, autoAlpha: 0 })
   }
-  /** Each line is uncovered by light moving across it, one after the other. */
-  const showCopy = (tl, at) => tl
-    .to('[data-line]', { '--reveal': '140%', duration: 1.25, stagger: 0.16, ease: 'power2.inOut' }, at)
-    .to('[data-line]', { yPercent: 0, duration: 1.3, stagger: 0.16, ease: 'expo.out' }, at)
-    .to('[data-late]', { y: 0, autoAlpha: 1, duration: 0.9, stagger: 0.1, ease: 'expo.out' }, at + 0.65)
+  const showLate = (tl, at) => tl.to('[data-late]', { y: 0, autoAlpha: 1, duration: 0.5, stagger: 0.07, ease: 'power3.out' }, at)
+
+  const centred = () => {
+    gsap.set(logo.current, { x: 0, y: 0, scale: 1 })
+    const b = logo.current.getBoundingClientRect()
+    return { x: innerWidth / 2 - b.left - b.width / 2, y: innerHeight / 2 - b.top - b.height / 2, scale: introLogoWidth() / b.width }
+  }
 
   const revealCopy = useCallback(() => {
     if (revealed.current) return
     revealed.current = true
     if (still) {
-      gsap.set('[data-line]', { '--reveal': '140%', yPercent: 0 })
+      headline.current.solid()
       gsap.set('[data-late]', { y: 0, autoAlpha: 1 })
-    } else showCopy(gsap.timeline(), 0.1)
+      return
+    }
+    headline.current.play()
+    showLate(gsap.timeline(), 0.3)
   }, [still])
 
-  // Opening state is set before first paint, so nothing flashes.
-  useLayoutEffect(() => {
-    Object.assign(stage, first ? INTRO : HERO)
-    if (first) gsap.set(logo.current, { autoAlpha: 0 })
-    hideCopy()
-  }, [first])
-
-  const play = useCallback(() => {
-    timeline.current?.kill()
+  /** Everything after the logo is lit. Times are seconds since the first light. */
+  const main = useCallback(() => {
+    if (revealed.current) return
     revealed.current = true
+    gsap.killTweensOf('[data-gloss]')
+    gsap.set(canvas.current, { opacity: 1 })
+    const at = (t) => t - 0.35
+    const tl = gsap.timeline()
+    timeline.current = tl
+    tl // 0.35-0.80  gloss crosses the logo, a ring of glass leaves the letter O
+      .fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.5, ease: 'power2.inOut' }, at(0.35))
+      .to(stage, { ringLight: 1, duration: 0.18, ease: 'power2.out' }, at(0.38))
+      .to(stage, { ring: 1, duration: 0.85, ease: 'expo.inOut' }, at(0.42))
+      .to(stage, { waves: 1, duration: 0.7, ease: 'power2.out' }, at(0.84))
+      .to(stage, { rush: 0, duration: 1.6, ease: 'power2.out' }, at(0.95))
+      // 0.75-1.30  logo to its place, phone out of the dark
+      .to(logo.current, { x: 0, y: 0, scale: 1, duration: 0.6, ease: 'expo.inOut' }, at(0.72))
+      .to(stage, { phone: 1, duration: 0.6, ease: 'power3.out' }, at(0.82))
+      .to(stage, { spin: 1, duration: 1.05, ease: 'power4.out' }, at(0.82))
+      // 1.20-1.80  light runs the frame, the display wakes, its logo fills
+      .to(stage, { travel: 1, duration: 0.9, ease: 'power2.inOut' }, at(1.0))
+      .set(stage, { travel: -1 }, at(1.92))
+      .to(stage, { screen: 1, duration: 0.4, ease: 'power2.out' }, at(1.2))
+      .to(stage, { mark: 1, duration: 0.8, ease: 'none' }, at(1.45))
+      .set(stage, { mark: -1 }, at(2.3))
+      // 1.50-2.50  kinetic headline
+      .call(() => headline.current.play(), null, at(1.5))
+    tl.call(() => { seen.set(); setPlaying(false) }, null, at(2.15))
+    showLate(tl, at(2.2))
+  }, [])
+
+  /** 0-0.35  a sharp red light crosses the screen and leaves the logo lit. Needs no WebGL. */
+  const opening = useCallback(() => {
+    timeline.current?.kill()
+    revealed.current = false
+    opened.current = false
+    motion.paused = false
+    setPaused(false)
     setPlaying(true)
     Object.assign(stage, INTRO)
     hideCopy()
-    gsap.set(logo.current, { autoAlpha: 0, x: 0, y: 0, scale: 1 })
-    gsap.set(canvas.current, { opacity: 1 })
+    gsap.set(canvas.current, { opacity: 0 })
+    gsap.set(logo.current, { ...centred(), autoAlpha: 1, '--lit': '0%' })
+    timeline.current = gsap.timeline()
+      .fromTo(sweep.current, { xPercent: -72, autoAlpha: 1 }, { xPercent: 100, duration: 0.4, ease: 'sine.inOut' }, 0)
+      .to(logo.current, { '--lit': '130%', duration: 0.27, ease: 'none' }, 0.04)
+      .set(sweep.current, { autoAlpha: 0 })
+      .call(() => {
+        opened.current = true
+        if (sceneReady.current) return main()
+        // Scene still loading: keep light moving over the logo rather than show nothing.
+        gsap.fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.9, repeat: -1, repeatDelay: 0.25, ease: 'power1.inOut' })
+      }, null, 0.35)
+  }, [main])
 
-    const centred = () => {
-      const b = logo.current.getBoundingClientRect()
-      return { x: innerWidth / 2 - b.left - b.width / 2, y: innerHeight / 2 - b.top - b.height / 2, scale: introLogoWidth() / b.width }
-    }
-    const tl = gsap.timeline()
-    timeline.current = tl
-    tl // 0-1.5  a thin red light emerges
-      .to(stage, { thread: 1, duration: 1.6, ease: 'power2.inOut' }, 0)
-      // 1.5-3  the same light curls closed and swells into glass
-      .to(stage, { curl: 1, duration: 1.55, ease: 'power3.inOut' }, 1.35)
-      .to(stage, { body: 1, duration: 1.45, ease: 'power2.inOut' }, 1.75)
-      // 3-4  a pane of glass passes and leaves the logo behind it
-      .set(stage, { logoAlpha: 1 }, 2.8)
-      .to(stage, { logo: 1, duration: 1.25, ease: 'sine.inOut' }, 2.8)
-      // 4-6  the camera pulls back, the logo takes its place, an edge catches the light
-      .call(() => { gsap.set(logo.current, { ...centred(), autoAlpha: 1 }) }, null, 4.12)
-      .set(stage, { logoAlpha: 0 }, 4.14)
-      .to(logo.current, { x: 0, y: 0, scale: 1, duration: 1.25, ease: 'expo.inOut' }, 4.15)
-      .to(stage, { dock: 1, duration: 1.7, ease: 'expo.inOut' }, 4.1)
-      .to(stage, { pull: 1, duration: 2.5, ease: 'power3.out' }, 4.5)
-      .to(stage, { phone: 1, duration: 1.6, ease: 'power2.inOut' }, 4.6)
-      .to(stage, { travel: 1, duration: 2.1, ease: 'sine.inOut' }, 4.7)
-      .set(stage, { travel: -1 })
-    // 6-7  headline
-    showCopy(tl, 5.85)
-    tl.call(() => { seen.set(); setPlaying(false) }, null, 6.6)
-  }, [])
+  // Opening state is set before first paint, so nothing flashes.
+  useLayoutEffect(() => {
+    if (first) return opening()
+    Object.assign(stage, HERO)
+    hideCopy()
+  }, [first, opening])
 
   const skip = useCallback(() => {
     seen.set()
     setPlaying(false)
     revealed.current = true
     timeline.current?.kill()
+    gsap.killTweensOf('[data-gloss]')
+    gsap.set('[data-gloss]', { attr: { x: 4200 } })
+    gsap.set(sweep.current, { autoAlpha: 0 })
     const tl = gsap.timeline()
     timeline.current = tl
     // Dip to black and resolve on the finished page: no fast-forward flicker.
-    tl.to(canvas.current, { opacity: 0, duration: 0.2, ease: 'power1.in' })
+    tl.to([canvas.current, logo.current], { opacity: 0, duration: 0.12, ease: 'power1.in' })
       .call(() => {
         Object.assign(stage, HERO)
-        gsap.set(logo.current, { x: 0, y: 0, scale: 1, autoAlpha: 1 })
+        gsap.set(logo.current, { x: 0, y: 0, scale: 1, autoAlpha: 1, '--lit': '130%' })
+        headline.current.play()
       })
-      .to(canvas.current, { opacity: 1, duration: 0.9, ease: 'power2.out' }, 0.22)
-    showCopy(tl, 0.2)
+      .to(canvas.current, { opacity: 1, duration: 0.45, ease: 'power2.out' }, 0.13)
+    showLate(tl, 0.25)
   }, [])
 
   const onReady = useCallback(() => {
-    if (first && !revealed.current) return play()
-    if (!first) gsap.to(canvas.current, { opacity: 1, duration: still ? 0 : 1.4, ease: 'power2.out' })
-  }, [first, still, play])
+    sceneReady.current = true
+    if (opened.current && !revealed.current) return main()
+    if (!first) gsap.to(canvas.current, { opacity: 1, duration: still ? 0 : 0.7, ease: 'power2.out' })
+  }, [first, still, main])
 
-  // Only the intro waits for 3D. Otherwise the copy shows at once and the scene fades in beside it.
+  // Only the intro waits for 3D. Otherwise the copy shows at once and the scene fades in behind it.
   useEffect(() => {
     if (lite) {
+      gsap.killTweensOf('[data-gloss]')
       gsap.set(canvas.current, { opacity: 1 })
-      gsap.set(logo.current, { autoAlpha: 1 })
+      gsap.set(logo.current, { x: 0, y: 0, scale: 1, autoAlpha: 1 })
       setPlaying(false)
     }
     if (lite || !first) return revealCopy()
     const id = setTimeout(() => { if (!revealed.current) skip() }, SCENE_TIMEOUT)
     return () => clearTimeout(id)
   }, [lite, first, revealCopy, skip])
+
+  const togglePause = () => {
+    motion.paused = !paused
+    headline.current.pause(!paused)
+    setPaused(!paused)
+  }
 
   // Escape, Enter, Space or a tap skips.
   useEffect(() => {
@@ -193,28 +236,39 @@ export default function App() {
         )}
       </div>
 
-      <header className="top">
-        <Logo ref={logo} className="logo" />
-      </header>
+      <div className="shade" aria-hidden="true" />
+      <div ref={sweep} className="sweep" aria-hidden="true" />
+
+      <header className="top"><Logo ref={logo} className="logo" /></header>
 
       <div className="copy">
-        <h1 className="headline">
-          {HEADLINE.map((line) => <span key={line} data-line>{line}{' '}</span>)}
-        </h1>
-        <p data-late className="tagline">A New Era of Smartphones.</p>
-        <div data-late className="action">
-          <button ref={cta} type="button" className="glass cta" onClick={() => setOpen(true)} aria-haspopup="dialog">
-            <Bell className="bell" size={20} strokeWidth={2} aria-hidden="true" />
-            <span>Notify Me</span>
-          </button>
+        <Headline ref={headline} />
+        <div className="after">
+          <p data-late className="tagline">A New Era of Smartphones.</p>
+          <div data-late className="actions">
+            {!still && (
+              <>
+                {!lite && (
+                  <button type="button" className="round" onClick={opening} aria-label="Replay animation" title="Replay animation">
+                    <RotateCcw size={17} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                )}
+                <button type="button" className="round" onClick={togglePause} aria-label={paused ? 'Resume motion' : 'Pause motion'} title={paused ? 'Resume motion' : 'Pause motion'}>
+                  {paused ? <Play size={16} strokeWidth={2} aria-hidden="true" /> : <Pause size={16} strokeWidth={2} aria-hidden="true" />}
+                </button>
+              </>
+            )}
+            <button ref={cta} type="button" className="glass cta" onClick={() => setOpen(true)} aria-haspopup="dialog">
+              <span>Notify Me</span>
+              <span className="arrow" aria-hidden="true">
+                <ArrowRight size={20} strokeWidth={2.25} />
+                <ArrowRight size={20} strokeWidth={2.25} />
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {!lite && !still && !playing && (
-        <button type="button" className="replay" onClick={play} aria-label="Replay intro" title="Replay intro">
-          <RotateCcw size={18} strokeWidth={2} aria-hidden="true" />
-        </button>
-      )}
       {playing && <button type="button" className="skip" onClick={skip}>Skip intro</button>}
       {open && <NotifyModal onClose={closeModal} still={still} />}
     </main>

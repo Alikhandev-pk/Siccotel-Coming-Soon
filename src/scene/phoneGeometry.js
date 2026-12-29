@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 
 /**
- * Teaser silhouette, in scene units. Neutral slab proportions only: these are not
- * HIQO product dimensions. An official model can replace it in Phone.jsx.
+ * Concept device, in scene units. Neutral slab proportions only: these are not
+ * HIQO product dimensions. Swap in an official model in Phone.jsx when there is one.
  */
-export const PHONE = { w: 1.5, h: 3.24, d: 0.165, r: 0.27, lip: 0.02 }
+export const PHONE = { w: 1.5, h: 3.26, d: 0.15, r: 0.235, lip: 0.030, bezel: 0.026 }
 
 const N = 2.5 // superellipse exponent of the corners
-const M = 4.2 // and of the edge profile: flat sides, soft shoulders
+const M = 3.6 // and of the edge profile: flat sides, soft shoulders
 
 /** Points and outward normals around the rounded rectangle, counter-clockwise from the right. */
 function outline(w, h, r, steps) {

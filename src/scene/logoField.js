@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { contours } from './logoContours.js'
 import { LOGO_H, LOGO_PATH, LOGO_W } from '../logo.js'
 
-const W = 896
+const W = 512
 const MARGIN = 0.16 // in logo widths
 const INF = 1e20
 
@@ -44,7 +44,7 @@ function edt(grid, w, h) {
 
 /** Replaces values near the outline with exact distances to the vector, so it stays smooth when magnified. */
 function refineEdge(field, H, inner) {
-  const R = 9
+  const R = 7
   const near = new Float32Array(W * H).fill(INF)
   for (const shape of contours()) {
     const pts = shape.getPoints(14).map((p) => [p.x * inner + W / 2, H / 2 - p.y * inner])

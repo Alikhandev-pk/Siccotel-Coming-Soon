@@ -48,9 +48,9 @@ export default function NotifyModal({ onClose, still }) {
     input.current.focus({ preventScroll: true })
     const ctx = gsap.context(() => {
       if (still) return
-      gsap.fromTo(d, { '--scrim': 0 }, { '--scrim': 1, duration: 0.5, ease: 'power2.out' })
-      gsap.fromTo(panel.current, { y: 46, scale: 0.92, autoAlpha: 0 }, { y: 0, scale: 1, autoAlpha: 1, duration: 0.75, ease: 'expo.out' })
-      gsap.from('[data-rise]', { y: 18, autoAlpha: 0, duration: 0.7, stagger: 0.06, delay: 0.12, ease: 'expo.out' })
+      gsap.fromTo(d, { '--scrim': 0 }, { '--scrim': 1, duration: 0.25, ease: 'power2.out' })
+      gsap.fromTo(panel.current, { y: 26, scale: 0.95, autoAlpha: 0 }, { y: 0, scale: 1, autoAlpha: 1, duration: 0.25, ease: 'power3.out' })
+      gsap.from('[data-rise]', { y: 10, autoAlpha: 0, duration: 0.25, stagger: 0.03, delay: 0.05, ease: 'power3.out' })
     }, d)
     // Not opacity on the focused field: hidden elements lose focus.
     return () => { ctx.revert(); if (d.open) d.close() }
@@ -72,8 +72,8 @@ export default function NotifyModal({ onClose, still }) {
     if (closing.current) return
     closing.current = true
     if (still) return onClose()
-    gsap.to(dialog.current, { '--scrim': 0, duration: 0.32, ease: 'power2.in' })
-    gsap.to(panel.current, { y: 26, scale: 0.96, autoAlpha: 0, duration: 0.32, ease: 'power2.in', onComplete: onClose })
+    gsap.to(dialog.current, { '--scrim': 0, duration: 0.18, ease: 'power2.in' })
+    gsap.to(panel.current, { y: 26, scale: 0.96, autoAlpha: 0, duration: 0.18, ease: 'power2.in', onComplete: onClose })
   }
 
   const submit = async (e) => {
