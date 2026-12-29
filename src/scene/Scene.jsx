@@ -10,25 +10,25 @@ const STILL_TIME = 7.2 // composed moment, used when motion is reduced
 const CAM_Z = 10
 const mix = THREE.MathUtils.lerp
 
-/** Settles the rig, draws the backdrop, then the phone over it. */
+/** Settles the rig, draws the phone, then the backdrop around it. */
 function Director({ still, onReady }) {
-  const { gl, scene, camera, size, setDpr, invalidate } = useThree()
+  const { gl, scene, camera, size, invalidate } = useThree()
   const frames = useRef(0)
   const perf = useRef({ sum: 0, n: 0 })
   const compiled = useRef(false)
   const field = useMemo(createLogoField, [])
   const rig = useRef({
-    t: STILL_TIME, flow: STILL_TIME, markFrom: 0, px: 0.005, still,
+    t: STILL_TIME, flow: STILL_TIME, theta: 0, turn: 1.25, markFrom: 0, px: 0.005, still,
     mouse: new THREE.Vector2(), phone: { x: 0, y: 0, height: 1 },
   })
 
   const fx = useMemo(() => {
     const u = {
       uTime: { value: 0 }, uFlowTime: { value: 0 }, uAspect: { value: 1 }, uPx: { value: 0.001 }, uWaves: { value: 0 }, uRush: { value: 0 },
-      uRingLight: { value: 0 }, uBody: { value: 0 }, uPulse: { value: 0 }, uPortrait: { value: 0 }, uPhone: { value: 0 },
+      uRingLight: { value: 0 }, uBody: { value: 0 }, uPulse: { value: 0 }, uPortrait: { value: 0 }, uPhone: { value: 0 }, uTheta: { value: 0 },
       uRing: { value: new THREE.Vector3(0, 0, 0.3) }, uCentre: { value: new THREE.Vector2() }, uMouse: { value: new THREE.Vector2() },
     }
-    const material = new THREE.ShaderMaterial({ vertexShader: fullscreenVert, fragmentShader: backdropFrag, uniforms: u, depthTest: false, depthWrite: false })
+    const material = new THREE.ShaderMaterial({ vertexShader: fullscreenVert, fragmentShader: backdropFrag, uniforms: u, depthWrite: false })
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
     mesh.frustumCulled = false
     const back = new THREE.Scene()
@@ -53,7 +53,9 @@ function Director({ still, onReady }) {
     const r = rig.current
     const dt = motion.paused || still ? 0 : Math.min(delta, 0.05)
     r.t += dt
-    r.flow += dt * (1 + stage.rush * 5)
+    r.flow += dt * (1 + stage.rush * 4)
+    r.turn += dt * 0.62 // one lap in about ten seconds
+    r.theta = r.turn - (1 - stage.travel) * 7.4
     if (stage.mark >= 0) r.markFrom = r.t
     r.mouse.lerp(pointer, 1 - Math.exp(-Math.min(delta, 0.05) * 5))
     const { t, mouse } = r
@@ -78,6 +80,7 @@ function Director({ still, onReady }) {
     u.uRingLight.value = stage.ringLight
     u.uCentre.value.set(l.x, l.y)
     u.uTime.value = t
+    u.uTheta.value = r.theta
     u.uFlowTime.value = r.flow
     u.uAspect.value = width / height
     u.uWaves.value = stage.waves
@@ -91,23 +94,25 @@ function Director({ still, onReady }) {
 
   useFrame((_, delta) => {
     if (!compiled.current) return
-    gl.autoClear = false
-    gl.clear()
-    gl.render(fx.back, fx.cam)
-    gl.clearDepth()
-    gl.render(scene, camera)
-    if (++frames.current === 2) onReady()
 
-    // Step the resolution down if the device cannot hold the frame rate.
+    // Step the resolution down if the device cannot hold the frame rate. Resizing empties the
+    // canvas, so it happens right before drawing, never between two frames.
     if (!still && frames.current > 30) {
       const p = perf.current
       p.sum += delta
       if (++p.n === 45) {
         const dpr = gl.getPixelRatio()
-        if (p.sum / p.n > 1 / 42 && dpr > 0.85) setDpr(Math.max(0.85, dpr * 0.85))
+        if (p.sum / p.n > 1 / 42 && dpr > 0.85) gl.setPixelRatio(Math.max(0.85, dpr * 0.85))
         p.sum = p.n = 0
       }
     }
+
+    // Phone first: the backdrop then skips every pixel the phone covers.
+    gl.autoClear = false
+    gl.clear()
+    gl.render(scene, camera)
+    gl.render(fx.back, fx.cam)
+    if (++frames.current === 2) onReady()
   }, 1)
 
   return <Phone rig={rig} field={field} />

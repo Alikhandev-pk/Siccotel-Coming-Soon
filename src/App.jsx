@@ -6,6 +6,7 @@ import Headline from './ui/Headline.jsx'
 import Logo from './ui/Logo.jsx'
 import NotifyModal from './ui/NotifyModal.jsx'
 import useLiquidGlass from './ui/useLiquidGlass.js'
+import useMagnet from './ui/useMagnet.js'
 
 const SEEN = 'hiqo-intro'
 const SCENE_TIMEOUT = 7000 // a first-ever visit compiles shaders; past this, show the page without the intro
@@ -43,19 +44,29 @@ export default function App() {
   const logo = useRef()
   const sweep = useRef()
   const cta = useRef()
+  const gloss = useRef() // the header logo's occasional reflection
   const headline = useRef()
   const timeline = useRef()
   const revealed = useRef(false) // the main timeline has started, or the page is at rest
   const opened = useRef(false) // the logo is lit and waiting for the scene
   const sceneReady = useRef(false)
 
-  useLiquidGlass(cta, { radius: 999, rim: 22, strength: 54, blur: 2.5 })
+  useLiquidGlass(cta, { radius: 999, rim: 20, strength: 58, blur: 1.6 })
+  useMagnet(cta, !still)
 
   const hideCopy = () => {
     headline.current.hide()
     gsap.set('[data-late]', { y: 12, autoAlpha: 0 })
   }
-  const showLate = (tl, at) => tl.to('[data-late]', { y: 0, autoAlpha: 1, duration: 0.5, stagger: 0.07, ease: 'power3.out' }, at)
+  const showLate = (tl, at) => tl.to('[data-late]', { y: 0, autoAlpha: 1, duration: 0.42, stagger: 0.06, ease: 'power3.out' }, at)
+
+  /** Every so often a reflection crosses the header logo. */
+  const glossLoop = useCallback(() => {
+    gloss.current?.kill()
+    gloss.current = gsap.timeline({ repeat: -1, delay: 3, repeatDelay: 7.5, paused: motion.paused })
+      .fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 1.1, ease: 'sine.inOut' })
+  }, [])
+  useEffect(() => () => gloss.current?.kill(), [])
 
   const centred = () => {
     gsap.set(logo.current, { x: 0, y: 0, scale: 1 })
@@ -72,8 +83,8 @@ export default function App() {
       return
     }
     headline.current.play()
-    showLate(gsap.timeline(), 0.3)
-  }, [still])
+    showLate(gsap.timeline(), 0.3).call(glossLoop)
+  }, [still, glossLoop])
 
   /** Everything after the logo is lit. Times are seconds since the first light. */
   const main = useCallback(() => {
@@ -81,34 +92,35 @@ export default function App() {
     revealed.current = true
     gsap.killTweensOf('[data-gloss]')
     gsap.set(canvas.current, { opacity: 1 })
-    const at = (t) => t - 0.35
+    const at = (t) => t - 0.3
     const tl = gsap.timeline()
     timeline.current = tl
-    tl // 0.35-0.80  gloss crosses the logo, a ring of glass leaves the letter O
-      .fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.5, ease: 'power2.inOut' }, at(0.35))
-      .to(stage, { ringLight: 1, duration: 0.18, ease: 'power2.out' }, at(0.38))
-      .to(stage, { ring: 1, duration: 0.85, ease: 'expo.inOut' }, at(0.42))
-      .to(stage, { waves: 1, duration: 0.7, ease: 'power2.out' }, at(0.84))
-      .to(stage, { rush: 0, duration: 1.6, ease: 'power2.out' }, at(0.95))
-      // 0.75-1.30  logo to its place, phone out of the dark
-      .to(logo.current, { x: 0, y: 0, scale: 1, duration: 0.6, ease: 'expo.inOut' }, at(0.72))
-      .to(stage, { phone: 1, duration: 0.6, ease: 'power3.out' }, at(0.82))
-      .to(stage, { spin: 1, duration: 1.05, ease: 'power4.out' }, at(0.82))
-      // 1.20-1.80  light runs the frame, the display wakes, its logo fills
-      .to(stage, { travel: 1, duration: 0.9, ease: 'power2.inOut' }, at(1.0))
-      .set(stage, { travel: -1 }, at(1.92))
-      .to(stage, { screen: 1, duration: 0.4, ease: 'power2.out' }, at(1.2))
-      .to(stage, { mark: 1, duration: 0.8, ease: 'none' }, at(1.45))
-      .set(stage, { mark: -1 }, at(2.3))
-      // 1.50-2.50  kinetic headline
-      .call(() => headline.current.play(), null, at(1.5))
-    tl.call(() => { seen.set(); setPlaying(false) }, null, at(2.15))
-    showLate(tl, at(2.2))
-  }, [])
+    tl // 0.30-0.70  gloss crosses the logo, a ring of liquid glass leaves the letter O
+      .fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.42, ease: 'power2.inOut' }, at(0.3))
+      .to(stage, { ringLight: 1, duration: 0.12, ease: 'power2.out' }, at(0.3))
+      .to(stage, { ring: 1, duration: 0.6, ease: 'expo.inOut' }, at(0.3))
+      // 0.60-1.20  logo to its place, phone out of the dark as the camera pulls back
+      .to(logo.current, { x: 0, y: 0, scale: 1, duration: 0.5, ease: 'expo.inOut' }, at(0.52))
+      .to(stage, { waves: 1, duration: 0.7, ease: 'power2.out' }, at(0.62))
+      .to(stage, { rush: 0, duration: 1.5, ease: 'power2.out' }, at(0.75))
+      .to(stage, { phone: 1, duration: 0.5, ease: 'power2.out' }, at(0.6))
+      .to(stage, { spin: 1, duration: 0.95, ease: 'power3.out' }, at(0.6))
+      // 1.00-1.50  one lap of red light around frame and eclipse, the display wakes
+      .to(stage, { travel: 1, duration: 0.95, ease: 'power2.inOut' }, at(0.7))
+      .to(stage, { screen: 1, duration: 0.35, ease: 'power2.out' }, at(1.0))
+      .to(stage, { mark: 1, duration: 0.85, ease: 'none' }, at(1.15))
+      .set(stage, { mark: -1 }, at(2.05))
+      // 1.30-2.10  kinetic headline
+      .call(() => headline.current.play(), null, at(1.27))
+      .call(() => { seen.set(); setPlaying(false) }, null, at(1.75))
+    showLate(tl, at(1.8))
+    tl.call(glossLoop)
+  }, [glossLoop])
 
-  /** 0-0.35  a sharp red light crosses the screen and leaves the logo lit. Needs no WebGL. */
+  /** 0-0.30  a sharp red light crosses the screen and leaves the logo lit. Needs no WebGL. */
   const opening = useCallback(() => {
     timeline.current?.kill()
+    gloss.current?.kill()
     revealed.current = false
     opened.current = false
     motion.paused = false
@@ -119,15 +131,15 @@ export default function App() {
     gsap.set(canvas.current, { opacity: 0 })
     gsap.set(logo.current, { ...centred(), autoAlpha: 1, '--lit': '0%' })
     timeline.current = gsap.timeline()
-      .fromTo(sweep.current, { xPercent: -72, autoAlpha: 1 }, { xPercent: 100, duration: 0.4, ease: 'sine.inOut' }, 0)
-      .to(logo.current, { '--lit': '130%', duration: 0.27, ease: 'none' }, 0.04)
+      .fromTo(sweep.current, { xPercent: -72, autoAlpha: 1 }, { xPercent: 100, duration: 0.36, ease: 'sine.inOut' }, 0)
+      .to(logo.current, { '--lit': '130%', duration: 0.24, ease: 'none' }, 0.03)
       .set(sweep.current, { autoAlpha: 0 })
       .call(() => {
         opened.current = true
         if (sceneReady.current) return main()
         // Scene still loading: keep light moving over the logo rather than show nothing.
         gsap.fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.9, repeat: -1, repeatDelay: 0.25, ease: 'power1.inOut' })
-      }, null, 0.35)
+      }, null, 0.3)
   }, [main])
 
   // Opening state is set before first paint, so nothing flashes.
@@ -155,8 +167,8 @@ export default function App() {
         headline.current.play()
       })
       .to(canvas.current, { opacity: 1, duration: 0.45, ease: 'power2.out' }, 0.13)
-    showLate(tl, 0.25)
-  }, [])
+    showLate(tl, 0.25).call(glossLoop)
+  }, [glossLoop])
 
   const onReady = useCallback(() => {
     sceneReady.current = true
@@ -180,6 +192,7 @@ export default function App() {
   const togglePause = () => {
     motion.paused = !paused
     headline.current.pause(!paused)
+    gloss.current?.paused(!paused)
     setPaused(!paused)
   }
 
@@ -250,11 +263,11 @@ export default function App() {
               <>
                 {!lite && (
                   <button type="button" className="round" onClick={opening} aria-label="Replay animation" title="Replay animation">
-                    <RotateCcw size={17} strokeWidth={2} aria-hidden="true" />
+                    <RotateCcw size={15} strokeWidth={2} aria-hidden="true" />
                   </button>
                 )}
                 <button type="button" className="round" onClick={togglePause} aria-label={paused ? 'Resume motion' : 'Pause motion'} title={paused ? 'Resume motion' : 'Pause motion'}>
-                  {paused ? <Play size={16} strokeWidth={2} aria-hidden="true" /> : <Pause size={16} strokeWidth={2} aria-hidden="true" />}
+                  {paused ? <Play size={14} strokeWidth={2} aria-hidden="true" /> : <Pause size={14} strokeWidth={2} aria-hidden="true" />}
                 </button>
               </>
             )}

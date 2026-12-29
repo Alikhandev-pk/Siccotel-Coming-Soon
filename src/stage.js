@@ -8,9 +8,9 @@ export const HERO = {
   waves: 1, // brightness of the liquid background
   rush: 0, // extra speed and light during the opening
   phone: 1, // phone emerging from the dark
-  spin: 1, // rotation into its final position
+  spin: 1, // camera pullback and rotation into the final position
   screen: 1, // display brightness
-  travel: -1, // light running along the frame, -1 = ambient
+  travel: 1, // extra turn of the light that runs around the eclipse and the frame
   mark: -1, // on-screen logo: 0 to 1 plays outline to solid, -1 = ambient cycle
   pulse: 0, // surge after a successful sign-up
 }
@@ -29,8 +29,8 @@ export const introLogoWidth = () => Math.min(innerWidth * 0.62, innerHeight * 0.
 export function layout(w, h) {
   const a = w / h
   if (isPortrait(w, h)) {
-    const height = Math.min(0.47, a * 1.25)
-    return { x: 0, y: 0.146, height, ringY: 0.146, ringR: Math.min(height * 0.41, a * 0.40) }
+    const height = Math.min(0.46, a * 1.22)
+    return { x: 0, y: 0.150, height, ringY: 0.156, ringR: Math.min(height * 0.42, a * 0.41) }
   }
-  return { x: 0, y: 0.036, height: 0.80, ringY: 0.075, ringR: 0.345 }
+  return { x: 0, y: 0.052, height: 0.705, ringY: 0.082, ringR: 0.318 }
 }
