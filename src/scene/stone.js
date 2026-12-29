@@ -115,7 +115,8 @@ export function createStone(gl, pose, centre, narrow) {
   const grain = bakeGrain(gl)
   const geometry = narrow ? blockGeometry(1.42, 1.12, up, foot, centre.x) : blockGeometry(2.75, 1.30, up, foot, centre.x)
   const uniforms = {
-    uGrain: { value: grain.texture }, uCam: { value: new THREE.Vector3() }, uAxes: { value: axes }, uCentre: { value: centre },
+    uGrain: { value: grain.texture }, uCam: { value: new THREE.Vector3() }, uAxes: { value: axes.clone() }, uCentre: { value: centre.clone() },
+    uRestAxes: { value: axes }, uRest: { value: centre }, uLift: { value: 0 }, uWave: { value: 1 },
     uHalf: { value: new THREE.Vector2(PHONE.w / 2, PHONE.h / 2) }, uTime: { value: 0 }, uLit: { value: 0 }, uOn: { value: 0 }, uPulse: { value: 0 }, uShine: { value: 0 },
     uWide: { value: narrow ? 1.42 : 2.75 },
   }

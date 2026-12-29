@@ -16,6 +16,11 @@ const CENTRE = new THREE.Vector3(0, PHONE.h / 2 - SINK, 0).applyQuaternion(POSE)
 const MARK_EVERY = 6 // seconds between plays of the on-screen logo
 const { clamp } = THREE.MathUtils
 const at = new THREE.Vector3()
+const UP = new THREE.Vector3(0, 1, 0).applyQuaternion(POSE) // it comes down square to its shelf
+const DROP = 4.4 // how far above the stone the fall begins
+// Turned away while it falls, square again by the time it lands.
+const FALL = POSE.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(10 * DEG, 48 * DEG, 5 * DEG)))
+const turn = new THREE.Matrix4()
 
 /** Graphite titanium: a physical metal lit by the baked studio, plus a light that travels round it. */
 function titanium(shared, envMap, color, roughness) {
@@ -30,7 +35,7 @@ function titanium(shared, envMap, color, roughness) {
   return m
 }
 
-/** The phone and the stone it stands on. They never move against each other; only the view does. */
+/** The phone and the stone it stands on. Once it has landed they never move against each other; only the view does. */
 export default function Phone({ rig, field, env }) {
   const root = useRef()
   const body = useRef()
@@ -90,6 +95,12 @@ export default function Phone({ rig, field, env }) {
     at.copy(CENTRE).multiplyScalar(s).applyEuler(g.rotation)
     const pull = 10 * (1 - Math.exp(-near * 0.62) + 0.012 * (1 + Math.sin(t * 0.31)) * live) // distance falls evenly in log scale, like a zoom
     g.position.set(phone.x * spin - at.x, phone.y * spin - at.y - near * 0.05 * phone.height, pull - at.z)
+    // The landing: the view gives a little and settles.
+    const { lift, wave } = stage
+    if (wave > 0 && wave < 1) g.position.y -= 0.011 * phone.height * Math.sin(wave * 14) * (1 - wave) ** 3
+    const b = body.current
+    b.position.copy(CENTRE).addScaledVector(UP, lift * DROP)
+    b.quaternion.copy(POSE).slerp(FALL, THREE.MathUtils.smoothstep(lift, 0.03, 0.85))
     g.updateMatrixWorld()
 
     const u = parts.shared
@@ -110,6 +121,10 @@ export default function Phone({ rig, field, env }) {
     r.uLit.value = lit * stage.glow
     r.uOn.value = stage.screen
     r.uPulse.value = stage.pulse
+    r.uCentre.value.copy(b.position)
+    r.uAxes.value.setFromMatrix4(turn.makeRotationFromQuaternion(b.quaternion))
+    r.uLift.value = lift * DROP
+    r.uWave.value = wave
 
     const f = parts.face.uniforms
     f.uOn.value = stage.screen

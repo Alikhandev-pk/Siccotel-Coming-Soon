@@ -9,12 +9,22 @@ import useLiquidGlass from './ui/useLiquidGlass.js'
 import useMagnet from './ui/useMagnet.js'
 
 const SEEN = 'hiqo-intro'
+const LAND = 1.62 // seconds into the opening when the phone touches the stone
 const SCENE_TIMEOUT = 7000 // a first-ever visit compiles shaders; past this, show the page without the intro
 
 const seen = {
   get: () => { try { return sessionStorage.getItem(SEEN) === '1' } catch { return false } },
   set: () => { try { sessionStorage.setItem(SEEN, '1') } catch { /* private mode */ } },
 }
+
+/** The phone comes down from above and touches the stone at the given time: a slight rebound, then light runs out over the rock. */
+const touchdown = (tl, at) => tl
+  .to(stage, { lift: 0, duration: 0.50, ease: 'power1.in' }, at - 0.50)
+  .to(stage, { lift: 0.011, duration: 0.09, ease: 'power2.out' }, at)
+  .to(stage, { lift: 0, duration: 0.10, ease: 'power2.in' }, at + 0.09)
+  .to(stage, { wave: 1, duration: 0.85, ease: 'sine.out' }, at)
+  .to(stage, { pulse: 0.8, duration: 0.07, ease: 'power2.out' }, at)
+  .to(stage, { pulse: 0, duration: 0.6, ease: 'sine.out' }, at + 0.07)
 
 /** "lite" swaps the live scene for a still render on devices that would struggle. */
 function detectLite() {
@@ -81,7 +91,7 @@ export default function App() {
 
   /**
    * The opening, one continuous camera move in 2.5 seconds: light finds the crystal logo, red
-   * fills it, the camera flies through the letter O and finds the phone standing on its stone.
+   * fills it, the camera flies through the letter O and a phone comes down onto its stone.
    */
   const play = useCallback(() => {
     revealed.current = true
@@ -100,21 +110,22 @@ export default function App() {
       .to(stage, { dolly: 1, duration: 0.46, ease: 'power2.in' }, 0.74)
       .to(stage, { tunnel: 1, duration: 0.70, ease: 'sine.in' }, 0.76)
       .to(stage, { exit: 1, duration: 0.42, ease: 'sine.inOut' }, 1.02)
-      // 4  Phone on the stone, 1.20-1.70: first its edges, then the stone, then the display
-      .to(stage, { phone: 1, duration: 0.3, ease: 'sine.out' }, 1.06)
-      .to(stage, { glow: 1, duration: 0.55, ease: 'sine.out' }, 1.12)
-      .to(stage, { travel: 1, duration: 1.0, ease: 'power1.inOut' }, 1.1)
-      .to(stage, { spin: 1, duration: 1.34, ease: 'expo.out' }, 1.14)
-      .to(stage, { screen: 1, duration: 0.3, ease: 'power2.out' }, 1.40)
-      .to(stage, { mark: 1, duration: 0.8, ease: 'none' }, 1.44)
-      .set(stage, { mark: -1 }, 2.26)
+      // 4  The stone waits. The phone comes down from above, lands, and the landing wakes it.
+      .to(stage, { phone: 1, duration: 0.25, ease: 'sine.out' }, 1.02)
+      .to(stage, { glow: 1, duration: 0.5, ease: 'sine.out' }, 1.06)
+      .to(stage, { travel: 1, duration: 1.1, ease: 'power1.inOut' }, 1.1)
+      .to(stage, { spin: 1, duration: 1.3, ease: 'expo.out' }, 1.1)
+      .to(stage, { screen: 1, duration: 0.22, ease: 'power2.out' }, LAND + 0.02)
+      .to(stage, { mark: 1, duration: 0.75, ease: 'none' }, LAND + 0.03)
+      .set(stage, { mark: -1 }, LAND + 0.8)
       .to('.shade', { opacity: 1, duration: 0.4, ease: 'sine.inOut' }, 1.3)
-      // 5  Headline, 1.50-2.30
-      .call(() => headline.current.play(), null, 1.5)
+      // 5  Headline, set off by the landing
+      .call(() => headline.current.play(), null, LAND + 0.02)
       .to(logo.current, { '--lit': '130%', duration: 0.4, ease: 'sine.inOut' }, 1.7)
       .fromTo('[data-gloss]', { attr: { x: -1900 } }, { attr: { x: 4200 }, duration: 0.5, ease: 'sine.inOut' }, 1.9)
       // 6  Tagline and controls, 2.10-2.50
       .call(() => { seen.set(); setPlaying(false) }, null, 2.08)
+    touchdown(tl, LAND)
     showLate(tl, 2.1, 0.3, 0.04)
     tl.call(glossLoop)
     tl.timeScale(1.06) // room for a dropped frame inside the 2.5 seconds
@@ -172,7 +183,12 @@ export default function App() {
   const onReady = useCallback(() => {
     sceneReady.current = true
     if (first && !revealed.current) return play()
-    if (!first) gsap.to(canvas.current, { opacity: 1, duration: still ? 0 : 0.7, ease: 'power2.out' })
+    if (first) return
+    gsap.to(canvas.current, { opacity: 1, duration: still ? 0 : 0.5, ease: 'power2.out' })
+    if (still) return
+    // Later visits skip the opening but still see the phone land.
+    Object.assign(stage, { lift: 1, wave: 0 })
+    timeline.current = touchdown(gsap.timeline(), 0.75)
   }, [first, still, play])
 
   // Only the intro waits for 3D. Otherwise the copy shows at once and the scene fades in behind it.

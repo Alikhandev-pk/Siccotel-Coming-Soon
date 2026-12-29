@@ -1,6 +1,6 @@
 # HIQO: Coming Soon
 
-Pre-launch teaser. A light traces the logo, crystal fills with red, the camera flies through the letter O and finds a phone standing on a block of graphite, all in 2.5 seconds.
+Pre-launch teaser. A light traces the logo, crystal fills with red, the camera flies through the letter O and a phone lands on a block of graphite, all in 2.5 seconds.
 
 React + Vite, Tailwind CSS, GSAP, React Three Fiber, custom GLSL. Needs Node 22.13 or newer.
 

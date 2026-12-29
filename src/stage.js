@@ -15,6 +15,8 @@ export const HERO = {
   glow: 1, // red studio light behind the phone and on the stone
   phone: 1, // light on the phone
   spin: 1, // 0 = close view from the side, 1 = pulled back to the hero pose
+  lift: 0, // the phone's height above the stone, 1 = out of the picture
+  wave: 1, // light running out over the stone from where the phone landed
   screen: 1, // display brightness
   travel: 1, // extra turn of the light that runs along the frame
   mark: -1, // on-screen logo: 0 to 1 plays outline to solid, -1 = ambient cycle
@@ -22,7 +24,7 @@ export const HERO = {
 }
 export const INTRO = {
   ...HERO, trace: 0, glass: 0, liquid: 0, shine: 0, dolly: 0, tunnel: 0, exit: 0,
-  glow: 0, phone: 0, spin: 0, screen: 0, travel: 0, mark: 0,
+  glow: 0, phone: 0, spin: 0, lift: 1, wave: 0, screen: 0, travel: 0, mark: 0,
 }
 export const stage = { ...HERO }
 

@@ -126,8 +126,9 @@ export const stoneFrag = /* glsl */ `
 varying vec3 vP, vN;
 varying float vCavity;
 uniform sampler2D uGrain;
-uniform vec3 uCam, uCentre;
-uniform mat3 uAxes;
+uniform vec3 uCam, uCentre, uRest;   // the phone now, and where it stands in the end
+uniform mat3 uAxes, uRestAxes;
+uniform float uLift, uWave;
 uniform vec2 uHalf;
 uniform float uTime, uLit, uOn, uPulse, uWide, uShine;
 ${COMMON}
@@ -165,13 +166,14 @@ vec3 lamp(vec3 N, vec3 V, vec3 L, float size, float rough, vec3 albedo) {
 }
 void main() {
   // It sinks into the dark at its foot and towards its ends. Nothing to work out there.
-  float fade = smoothstep(-0.68, -0.16, vP.y) * smoothstep(1.10, 0.66, abs(vP.x - uCentre.x) / uWide) * uLit;
+  float fade = smoothstep(-0.68, -0.16, vP.y) * smoothstep(1.10, 0.66, abs(vP.x - uRest.x) / uWide) * uLit;
   if (fade < 0.004) { gl_FragColor = vec4(vec3(FLOOR), 1.0); return; }
   vec3 n = normalize(vN), V = normalize(uCam - vP);
   vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z;
   vec4 g1 = grain(vP * 0.42, w), g2 = grain(vP * 1.55 + 0.37, w);
   vec3 q = (vP - uCentre) * uAxes;                          // this point, seen from the phone
-  float shelf = length(max(abs(q.xz) - vec2(uHalf.x - 0.06, 0.06), 0.0));
+  vec3 q0 = (vP - uRest) * uRestAxes;
+  float shelf = length(max(abs(q0.xz) - vec2(uHalf.x - 0.06, 0.06), 0.0));
   float honed = exp(-shelf * 3.2);                          // the seat is ground smoother
   vec4 g3 = grain(vP * 4.1 + 0.71, w);
   vec3 G = (g1.xyz * 2.3 + g2.xyz * 2.2 + g3.xyz * 1.0) * mix(1.0, 0.40, honed);
@@ -181,7 +183,8 @@ void main() {
 
   vec3 albedo = vec3(0.040, 0.040, 0.044) * (0.25 + 1.4 * h * h);
   float rough = clamp(0.30 + 0.34 * h - 0.08 * honed - 0.16 * fleck, 0.16, 0.9);
-  float contact = 1.0 - 0.93 * exp(-shelf * shelf * 90.0) * 0.75 - 0.52 * exp(-shelf * 4.2);
+  // The contact shadow gathers as the phone comes down.
+  float contact = 1.0 - 0.70 * exp(-shelf * shelf * 90.0 - uLift * 9.0) - 0.52 * exp(-shelf * 4.2 - uLift * 1.8);
   float ao = mix(0.35, 1.0, vCavity) * smoothstep(0.18, 0.62, h + 0.18) * max(contact, 0.03);
 
   // Red lamps behind the phone. They drift, and their reflections travel across the stone.
@@ -218,6 +221,13 @@ void main() {
     float edge = exp(-pow(m.y / blur, 2.0));
     col = mix(col, col * 0.35, inside * f * 0.8);
     col += (crimson * bands * 1.6 * uOn * inside + vec3(0.75, 0.62, 0.64) * edge * 0.12) * f * (1.0 - rough * 0.8) * exp(-m.x * 0.55);
+  }
+  // The landing sends one ring of light out over the rock.
+  if (uWave > 0.001 && uWave < 0.999) {
+    float far = length(vP.xz), reach = uWave * uWide * 1.25, gone = 1.0 - uWave;
+    float ring = exp(-pow((far - reach) / (0.10 + 0.28 * uWave), 2.0)) + 0.35 * exp(-max(reach - far, 0.0) * 2.4) * step(far, reach);
+    vec3 away = normalize(vec3(-vP.x, 0.55 * far + 0.05, -vP.z)); // lit from inside the ring
+    col += (crimson * 1.5 + vec3(0.55, 0.30, 0.30)) * ring * gone * gone * (0.06 + 0.9 * pow(sat(dot(N, away)), 2.0)) * (0.35 + h);
   }
   col += vec3(1.0, 0.55, 0.55) * fleck * dot(col, vec3(0.5)) * 0.8;
   col *= ao;
